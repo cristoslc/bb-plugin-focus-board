@@ -10,7 +10,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import type { ComponentType, ReactNode } from "react";
-import { SIM_ATTENTION_THREADS, SIM_BULK_DONE_IDS, SIM_BULK_DONE_THREADS, SIM_BULK_THREADS, SIM_DEMO_THREADS, SIM_DESC_GROUP, SIM_DESC_GROUP_THREADS, SIM_DONE_IDS, SIM_DONE_MORE_THREADS, SIM_DONE_RECORDS, SIM_DUAL_GROUPS, SIM_DUAL_GROUP_THREADS, SIM_GROUP_FAMILY_GROUPS, SIM_GROUP_FAMILY_THREADS, SIM_IDLE_BUSY_THREADS, SIM_ORCH_FAMILY_THREADS, SIM_OVERVIEW_GROUPS, SIM_OVERVIEW_LINKS, SIM_OVERVIEW_THREADS, SIM_PINNED_GROUP, SIM_PINNED_GROUP_THREADS, SIM_PROJECTS, SIM_PROVIDERS, SIM_SECTIONS, SIM_THREADS, SIM_WORKSPACE_FILES, SIM_WORK_PULSE_GROUPS, SIM_ZOOM_FAMILY_THREADS, type SimProject, type SimThread } from "./data";
+import { SIM_ATTENTION_THREADS, SIM_BULK_DONE_IDS, SIM_BULK_DONE_THREADS, SIM_BULK_THREADS, SIM_DEMO_THREADS, SIM_DESC_GROUP, SIM_DESC_GROUP_THREADS, SIM_DONE_IDS, SIM_DONE_MORE_THREADS, SIM_DONE_RECORDS, SIM_DONE_YOUNG_THREADS, SIM_DUAL_GROUPS, SIM_DUAL_GROUP_THREADS, SIM_GROUP_FAMILY_GROUPS, SIM_GROUP_FAMILY_THREADS, SIM_IDLE_BUSY_THREADS, SIM_ORCH_FAMILY_THREADS, SIM_OVERVIEW_GROUPS, SIM_OVERVIEW_LINKS, SIM_OVERVIEW_THREADS, SIM_PINNED_GROUP, SIM_PINNED_GROUP_THREADS, SIM_PROJECTS, SIM_PROVIDERS, SIM_SECTIONS, SIM_THREADS, SIM_WORKSPACE_FILES, SIM_WORK_PULSE_GROUPS, SIM_ZOOM_FAMILY_THREADS, type SimProject, type SimThread } from "./data";
 import {
   type FractionColumn,
   mintLegacyColumn,
@@ -831,6 +831,11 @@ const GROUP_FAMILY_MODE = new URLSearchParams(window.location.search).get("group
 // behind the lane's "+N more" chip and the sweep pill's rendered-only count
 // is the story.
 const DONE_MORE_MODE = new URLSearchParams(window.location.search).get("donemore") === "1";
+// `?doneyoung=1` (the v1.8.6 Done-arm gif capture only): append the single
+// young Done thread (data.ts SIM_DONE_YOUNG_THREADS) — marked Done inside the
+// sweep threshold — so an armed Done lane paints only the cards it will
+// archive and the young card's chip reads the Done stamp, not last activity.
+const DONE_YOUNG_MODE = new URLSearchParams(window.location.search).get("doneyoung") === "1";
 // `?failautotitle=` (comma list): autotitle call kinds that fail ONCE, then
 // succeed — the UAT suite walks a failure into the fallback modal and out
 // through an alternative. Kinds: "plain" (the bare ✨ call), "threadmodel"
@@ -862,6 +867,7 @@ let simThreads: readonly SimThread[] = EMPTY_MODE
       ...(PINNED_GROUP_MODE ? SIM_PINNED_GROUP_THREADS : []),
       ...(GROUP_FAMILY_MODE ? SIM_GROUP_FAMILY_THREADS : []),
       ...(DONE_MORE_MODE ? SIM_DONE_MORE_THREADS : []),
+      ...(DONE_YOUNG_MODE ? SIM_DONE_YOUNG_THREADS : []),
     ];
 
 /**
