@@ -1,10 +1,10 @@
 # UAT report
 
-_Generated 2026-11-28T13:43:56.681Z by `npm run uat`._
+_Generated 2026-11-29T08:45:00.611Z by `npm run uat`._
 
 ## parent-lanes
 
-Source: `tests/manual/uat-parent-lanes.yaml` · theme dark
+Source: `/Users/cristos/Documents/code/bb-plugin-focus-board/tests/manual/uat-parent-lanes.yaml` · theme dark
 
 | Step | Result | Detail |
 | --- | --- | --- |

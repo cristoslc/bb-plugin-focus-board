@@ -1,6 +1,6 @@
 # UAT report
 
-_Generated 2026-11-25T08:53:55.530Z by `npm run uat`._
+_Generated 2026-11-29T08:45:00.611Z by `npm run uat`._
 
 ## pane-reference-chips
 
