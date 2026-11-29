@@ -1,0 +1,943 @@
+{
+  "capturedAt": "2026-11-29T05:17:03.805Z",
+  "harness": "http://localhost:5173/",
+  "seed": "focus-board-8",
+  "operatorScreenshot": "operator-report.jpg",
+  "verdict": {
+    "phoneOverlapReproduced": true,
+    "desktopContained": true,
+    "overlapControls": [
+      "url",
+      "dim",
+      "zoom",
+      "fitRow",
+      "remove"
+    ],
+    "blockedAtOwnCenter": [
+      "url",
+      "dim",
+      "zoom",
+      "fitRow",
+      "remove"
+    ],
+    "cropHeightRatioToImage": 3.95
+  },
+  "states": [
+    {
+      "label": "phone-412x915-no-wallpaper",
+      "window": {
+        "w": 412,
+        "h": 915
+      },
+      "document": {
+        "scrollWidth": 412,
+        "clientWidth": 412,
+        "horizontalOverflow": false
+      },
+      "sheet": {
+        "box": {
+          "x": 0,
+          "y": 73,
+          "w": 412,
+          "h": 842,
+          "right": 412,
+          "bottom": 915
+        },
+        "overflow": {
+          "scrollWidth": 410,
+          "clientWidth": 410,
+          "scrollHeight": 840,
+          "clientHeight": 840,
+          "horizontalOverflow": false
+        },
+        "contentRight": 412
+      },
+      "scroller": {
+        "tag": "div",
+        "scrollWidth": 410,
+        "clientWidth": 410,
+        "scrollHeight": 1018,
+        "clientHeight": 808,
+        "horizontalOverflow": false
+      },
+      "body": {
+        "box": {
+          "x": 17,
+          "y": 145,
+          "w": 378,
+          "h": 963,
+          "right": 395,
+          "bottom": 1108
+        },
+        "overflow": {
+          "scrollWidth": 378,
+          "clientWidth": 378,
+          "scrollHeight": 963,
+          "clientHeight": 963,
+          "horizontalOverflow": false
+        }
+      },
+      "picker": {
+        "box": null,
+        "overflow": null
+      },
+      "description": {
+        "box": {
+          "x": 17,
+          "y": 664,
+          "w": 374,
+          "h": 39,
+          "right": 391,
+          "bottom": 703
+        },
+        "right": 391,
+        "clientWidth": 374,
+        "scrollWidth": 374,
+        "clippedBySheet": false
+      },
+      "preview": {
+        "box": null,
+        "overflow": null
+      },
+      "imageBox": null,
+      "cropWindow": null,
+      "cropOverhang": {
+        "aboveImage": null,
+        "belowImage": null,
+        "abovePreview": null,
+        "belowPreview": null,
+        "heightRatioToImage": null
+      },
+      "controls": {
+        "url": {
+          "box": {
+            "x": 26,
+            "y": 1001,
+            "w": 356,
+            "h": 40,
+            "right": 382,
+            "bottom": 1041
+          },
+          "overlapWithCropWindow": null,
+          "hit": {
+            "hit": false,
+            "reason": "outside the window",
+            "at": {
+              "x": 204,
+              "y": 1021
+            }
+          }
+        },
+        "dim": {
+          "box": {
+            "x": 58,
+            "y": 1051,
+            "w": 322,
+            "h": 16,
+            "right": 380,
+            "bottom": 1067
+          },
+          "overlapWithCropWindow": null,
+          "hit": {
+            "hit": false,
+            "reason": "outside the window",
+            "at": {
+              "x": 219,
+              "y": 1059
+            }
+          }
+        },
+        "zoom": {
+          "box": {
+            "x": 192,
+            "y": 1080,
+            "w": 188,
+            "h": 16,
+            "right": 380,
+            "bottom": 1096
+          },
+          "overlapWithCropWindow": null,
+          "hit": {
+            "hit": false,
+            "reason": "outside the window",
+            "at": {
+              "x": 286,
+              "y": 1088
+            }
+          }
+        },
+        "fitRow": {
+          "box": {
+            "x": 26,
+            "y": 1077,
+            "w": 356,
+            "h": 22,
+            "right": 382,
+            "bottom": 1099
+          },
+          "overlapWithCropWindow": null,
+          "hit": {
+            "hit": false,
+            "reason": "outside the window",
+            "at": {
+              "x": 204,
+              "y": 1088
+            }
+          }
+        },
+        "remove": {
+          "box": null,
+          "overlapWithCropWindow": null,
+          "hit": null
+        }
+      },
+      "pageErrors": []
+    },
+    {
+      "label": "phone-412x915-photo-shuffle-picked",
+      "window": {
+        "w": 412,
+        "h": 915
+      },
+      "document": {
+        "scrollWidth": 412,
+        "clientWidth": 412,
+        "horizontalOverflow": false
+      },
+      "sheet": {
+        "box": {
+          "x": 0,
+          "y": 73,
+          "w": 412,
+          "h": 842,
+          "right": 412,
+          "bottom": 915
+        },
+        "overflow": {
+          "scrollWidth": 410,
+          "clientWidth": 410,
+          "scrollHeight": 840,
+          "clientHeight": 840,
+          "horizontalOverflow": false
+        },
+        "contentRight": 412
+      },
+      "scroller": {
+        "tag": "div",
+        "scrollWidth": 410,
+        "clientWidth": 410,
+        "scrollHeight": 1348,
+        "clientHeight": 808,
+        "horizontalOverflow": false
+      },
+      "body": {
+        "box": {
+          "x": 17,
+          "y": 145,
+          "w": 378,
+          "h": 1221,
+          "right": 395,
+          "bottom": 1366
+        },
+        "overflow": {
+          "scrollWidth": 378,
+          "clientWidth": 378,
+          "scrollHeight": 1309,
+          "clientHeight": 1221,
+          "horizontalOverflow": false
+        }
+      },
+      "picker": {
+        "box": {
+          "x": 17,
+          "y": 711,
+          "w": 374,
+          "h": 655,
+          "right": 391,
+          "bottom": 1366
+        },
+        "overflow": {
+          "scrollWidth": 372,
+          "clientWidth": 372,
+          "scrollHeight": 742,
+          "clientHeight": 653,
+          "horizontalOverflow": false
+        }
+      },
+      "description": {
+        "box": {
+          "x": 17,
+          "y": 664,
+          "w": 374,
+          "h": 39,
+          "right": 391,
+          "bottom": 703
+        },
+        "right": 391,
+        "clientWidth": 374,
+        "scrollWidth": 374,
+        "clippedBySheet": false
+      },
+      "preview": {
+        "box": {
+          "x": 26,
+          "y": 1001,
+          "w": 356,
+          "h": 221,
+          "right": 382,
+          "bottom": 1223
+        },
+        "overflow": {
+          "scrollWidth": 356,
+          "clientWidth": 356,
+          "scrollHeight": 453,
+          "clientHeight": 221,
+          "horizontalOverflow": false
+        }
+      },
+      "imageBox": {
+        "x": 50,
+        "y": 1025,
+        "w": 308,
+        "h": 173,
+        "right": 358,
+        "bottom": 1199
+      },
+      "cropWindow": {
+        "x": 50,
+        "y": 770,
+        "w": 308,
+        "h": 684,
+        "right": 358,
+        "bottom": 1454
+      },
+      "cropOverhang": {
+        "aboveImage": 255,
+        "belowImage": 255,
+        "abovePreview": 231,
+        "belowPreview": 231,
+        "heightRatioToImage": 3.95
+      },
+      "controls": {
+        "url": {
+          "box": {
+            "x": 26,
+            "y": 1223,
+            "w": 356,
+            "h": 40,
+            "right": 382,
+            "bottom": 1263
+          },
+          "overlapWithCropWindow": {
+            "w": 308,
+            "h": 40,
+            "area": 12320
+          },
+          "hit": {
+            "hit": false,
+            "reason": "outside the window",
+            "at": {
+              "x": 204,
+              "y": 1243
+            }
+          }
+        },
+        "dim": {
+          "box": {
+            "x": 58,
+            "y": 1273,
+            "w": 322,
+            "h": 16,
+            "right": 380,
+            "bottom": 1289
+          },
+          "overlapWithCropWindow": {
+            "w": 300,
+            "h": 16,
+            "area": 4800
+          },
+          "hit": {
+            "hit": false,
+            "reason": "outside the window",
+            "at": {
+              "x": 219,
+              "y": 1281
+            }
+          }
+        },
+        "zoom": {
+          "box": {
+            "x": 192,
+            "y": 1302,
+            "w": 188,
+            "h": 16,
+            "right": 380,
+            "bottom": 1318
+          },
+          "overlapWithCropWindow": {
+            "w": 166,
+            "h": 16,
+            "area": 2656
+          },
+          "hit": {
+            "hit": false,
+            "reason": "outside the window",
+            "at": {
+              "x": 286,
+              "y": 1310
+            }
+          }
+        },
+        "fitRow": {
+          "box": {
+            "x": 26,
+            "y": 1299,
+            "w": 356,
+            "h": 22,
+            "right": 382,
+            "bottom": 1321
+          },
+          "overlapWithCropWindow": {
+            "w": 308,
+            "h": 22,
+            "area": 6776
+          },
+          "hit": {
+            "hit": false,
+            "reason": "outside the window",
+            "at": {
+              "x": 204,
+              "y": 1310
+            }
+          }
+        },
+        "remove": {
+          "box": {
+            "x": 26,
+            "y": 1329,
+            "w": 356,
+            "h": 28,
+            "right": 382,
+            "bottom": 1357
+          },
+          "overlapWithCropWindow": {
+            "w": 308,
+            "h": 28,
+            "area": 8624
+          },
+          "hit": {
+            "hit": false,
+            "reason": "outside the window",
+            "at": {
+              "x": 204,
+              "y": 1343
+            }
+          }
+        }
+      },
+      "pageErrors": [],
+      "frames": {
+        "top": "phone-after-photo-picked.png",
+        "tail": "phone-after-photo-picked-tail.png"
+      }
+    },
+    {
+      "label": "phone-412x915-tail-in-view",
+      "window": {
+        "w": 412,
+        "h": 915
+      },
+      "document": {
+        "scrollWidth": 412,
+        "clientWidth": 412,
+        "horizontalOverflow": false
+      },
+      "sheet": {
+        "box": {
+          "x": 0,
+          "y": 73,
+          "w": 412,
+          "h": 842,
+          "right": 412,
+          "bottom": 915
+        },
+        "overflow": {
+          "scrollWidth": 410,
+          "clientWidth": 410,
+          "scrollHeight": 840,
+          "clientHeight": 840,
+          "horizontalOverflow": false
+        },
+        "contentRight": 412
+      },
+      "scroller": {
+        "tag": "div",
+        "scrollWidth": 410,
+        "clientWidth": 410,
+        "scrollHeight": 1348,
+        "clientHeight": 808,
+        "horizontalOverflow": false
+      },
+      "body": {
+        "box": {
+          "x": 17,
+          "y": -395,
+          "w": 378,
+          "h": 1221,
+          "right": 395,
+          "bottom": 826
+        },
+        "overflow": {
+          "scrollWidth": 378,
+          "clientWidth": 378,
+          "scrollHeight": 1309,
+          "clientHeight": 1221,
+          "horizontalOverflow": false
+        }
+      },
+      "picker": {
+        "box": {
+          "x": 17,
+          "y": 171,
+          "w": 374,
+          "h": 655,
+          "right": 391,
+          "bottom": 826
+        },
+        "overflow": {
+          "scrollWidth": 372,
+          "clientWidth": 372,
+          "scrollHeight": 742,
+          "clientHeight": 653,
+          "horizontalOverflow": false
+        }
+      },
+      "description": {
+        "box": {
+          "x": 17,
+          "y": 124,
+          "w": 374,
+          "h": 39,
+          "right": 391,
+          "bottom": 163
+        },
+        "right": 391,
+        "clientWidth": 374,
+        "scrollWidth": 374,
+        "clippedBySheet": false
+      },
+      "preview": {
+        "box": {
+          "x": 26,
+          "y": 461,
+          "w": 356,
+          "h": 221,
+          "right": 382,
+          "bottom": 683
+        },
+        "overflow": {
+          "scrollWidth": 356,
+          "clientWidth": 356,
+          "scrollHeight": 453,
+          "clientHeight": 221,
+          "horizontalOverflow": false
+        }
+      },
+      "imageBox": {
+        "x": 50,
+        "y": 485,
+        "w": 308,
+        "h": 173,
+        "right": 358,
+        "bottom": 659
+      },
+      "cropWindow": {
+        "x": 50,
+        "y": 230,
+        "w": 308,
+        "h": 684,
+        "right": 358,
+        "bottom": 914
+      },
+      "cropOverhang": {
+        "aboveImage": 255,
+        "belowImage": 255,
+        "abovePreview": 231,
+        "belowPreview": 231,
+        "heightRatioToImage": 3.95
+      },
+      "controls": {
+        "url": {
+          "box": {
+            "x": 26,
+            "y": 683,
+            "w": 356,
+            "h": 40,
+            "right": 382,
+            "bottom": 723
+          },
+          "overlapWithCropWindow": {
+            "w": 308,
+            "h": 40,
+            "area": 12320
+          },
+          "hit": {
+            "hit": false,
+            "at": {
+              "x": 204,
+              "y": 703
+            },
+            "got": "div",
+            "coveredByCropWindow": true
+          }
+        },
+        "dim": {
+          "box": {
+            "x": 58,
+            "y": 733,
+            "w": 322,
+            "h": 16,
+            "right": 380,
+            "bottom": 749
+          },
+          "overlapWithCropWindow": {
+            "w": 300,
+            "h": 16,
+            "area": 4800
+          },
+          "hit": {
+            "hit": false,
+            "at": {
+              "x": 219,
+              "y": 741
+            },
+            "got": "div",
+            "coveredByCropWindow": true
+          }
+        },
+        "zoom": {
+          "box": {
+            "x": 192,
+            "y": 762,
+            "w": 188,
+            "h": 16,
+            "right": 380,
+            "bottom": 778
+          },
+          "overlapWithCropWindow": {
+            "w": 166,
+            "h": 16,
+            "area": 2656
+          },
+          "hit": {
+            "hit": false,
+            "at": {
+              "x": 286,
+              "y": 770
+            },
+            "got": "div",
+            "coveredByCropWindow": true
+          }
+        },
+        "fitRow": {
+          "box": {
+            "x": 26,
+            "y": 759,
+            "w": 356,
+            "h": 22,
+            "right": 382,
+            "bottom": 781
+          },
+          "overlapWithCropWindow": {
+            "w": 308,
+            "h": 22,
+            "area": 6776
+          },
+          "hit": {
+            "hit": false,
+            "at": {
+              "x": 204,
+              "y": 770
+            },
+            "got": "div",
+            "coveredByCropWindow": true
+          }
+        },
+        "remove": {
+          "box": {
+            "x": 26,
+            "y": 789,
+            "w": 356,
+            "h": 28,
+            "right": 382,
+            "bottom": 817
+          },
+          "overlapWithCropWindow": {
+            "w": 308,
+            "h": 28,
+            "area": 8624
+          },
+          "hit": {
+            "hit": false,
+            "at": {
+              "x": 204,
+              "y": 803
+            },
+            "got": "div",
+            "coveredByCropWindow": true
+          }
+        }
+      },
+      "pageErrors": []
+    },
+    {
+      "label": "desktop-1280x800-photo-shuffle-picked",
+      "window": {
+        "w": 1280,
+        "h": 800
+      },
+      "document": {
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "horizontalOverflow": false
+      },
+      "sheet": {
+        "box": {
+          "x": 304,
+          "y": 140,
+          "w": 672,
+          "h": 521,
+          "right": 976,
+          "bottom": 661
+        },
+        "overflow": {
+          "scrollWidth": 670,
+          "clientWidth": 670,
+          "scrollHeight": 519,
+          "clientHeight": 519,
+          "horizontalOverflow": false
+        },
+        "contentRight": 976
+      },
+      "scroller": {
+        "tag": "div",
+        "scrollWidth": 670,
+        "clientWidth": 670,
+        "scrollHeight": 519,
+        "clientHeight": 519,
+        "horizontalOverflow": false
+      },
+      "body": {
+        "box": {
+          "x": 329,
+          "y": 196,
+          "w": 622,
+          "h": 440,
+          "right": 951,
+          "bottom": 636
+        },
+        "overflow": {
+          "scrollWidth": 622,
+          "clientWidth": 622,
+          "scrollHeight": 440,
+          "clientHeight": 440,
+          "horizontalOverflow": false
+        }
+      },
+      "picker": {
+        "box": {
+          "x": 505,
+          "y": -40,
+          "w": 442,
+          "h": 676,
+          "right": 947,
+          "bottom": 636
+        },
+        "overflow": {
+          "scrollWidth": 440,
+          "clientWidth": 440,
+          "scrollHeight": 674,
+          "clientHeight": 674,
+          "horizontalOverflow": false
+        }
+      },
+      "description": {
+        "box": {
+          "x": 505,
+          "y": -87,
+          "w": 442,
+          "h": 39,
+          "right": 947,
+          "bottom": -48
+        },
+        "right": 947,
+        "clientWidth": 442,
+        "scrollWidth": 442,
+        "clippedBySheet": false
+      },
+      "preview": {
+        "box": {
+          "x": 542,
+          "y": 277,
+          "w": 368,
+          "h": 228,
+          "right": 910,
+          "bottom": 505
+        },
+        "overflow": {
+          "scrollWidth": 368,
+          "clientWidth": 368,
+          "scrollHeight": 228,
+          "clientHeight": 228,
+          "horizontalOverflow": false
+        }
+      },
+      "imageBox": {
+        "x": 566,
+        "y": 301,
+        "w": 320,
+        "h": 180,
+        "right": 886,
+        "bottom": 481
+      },
+      "cropWindow": {
+        "x": 566,
+        "y": 291,
+        "w": 320,
+        "h": 200,
+        "right": 886,
+        "bottom": 491
+      },
+      "cropOverhang": {
+        "aboveImage": 10,
+        "belowImage": 10,
+        "abovePreview": -14,
+        "belowPreview": -14,
+        "heightRatioToImage": 1.11
+      },
+      "controls": {
+        "url": {
+          "box": {
+            "x": 514,
+            "y": 505,
+            "w": 424,
+            "h": 28,
+            "right": 938,
+            "bottom": 533
+          },
+          "overlapWithCropWindow": {
+            "w": 320,
+            "h": 0,
+            "area": 0
+          },
+          "hit": {
+            "hit": true,
+            "at": {
+              "x": 726,
+              "y": 519
+            },
+            "got": "input",
+            "coveredByCropWindow": false
+          }
+        },
+        "dim": {
+          "box": {
+            "x": 546,
+            "y": 543,
+            "w": 390,
+            "h": 16,
+            "right": 936,
+            "bottom": 559
+          },
+          "overlapWithCropWindow": {
+            "w": 320,
+            "h": 0,
+            "area": 0
+          },
+          "hit": {
+            "hit": true,
+            "at": {
+              "x": 741,
+              "y": 551
+            },
+            "got": "input",
+            "coveredByCropWindow": false
+          }
+        },
+        "zoom": {
+          "box": {
+            "x": 680,
+            "y": 572,
+            "w": 256,
+            "h": 16,
+            "right": 936,
+            "bottom": 588
+          },
+          "overlapWithCropWindow": {
+            "w": 206,
+            "h": 0,
+            "area": 0
+          },
+          "hit": {
+            "hit": true,
+            "at": {
+              "x": 808,
+              "y": 580
+            },
+            "got": "input",
+            "coveredByCropWindow": false
+          }
+        },
+        "fitRow": {
+          "box": {
+            "x": 514,
+            "y": 569,
+            "w": 424,
+            "h": 22,
+            "right": 938,
+            "bottom": 591
+          },
+          "overlapWithCropWindow": {
+            "w": 320,
+            "h": 0,
+            "area": 0
+          },
+          "hit": {
+            "hit": true,
+            "at": {
+              "x": 726,
+              "y": 580
+            },
+            "got": "input",
+            "coveredByCropWindow": false
+          }
+        },
+        "remove": {
+          "box": {
+            "x": 514,
+            "y": 599,
+            "w": 424,
+            "h": 28,
+            "right": 938,
+            "bottom": 627
+          },
+          "overlapWithCropWindow": {
+            "w": 320,
+            "h": 0,
+            "area": 0
+          },
+          "hit": {
+            "hit": true,
+            "at": {
+              "x": 726,
+              "y": 613
+            },
+            "got": "button",
+            "coveredByCropWindow": false
+          }
+        }
+      },
+      "pageErrors": []
+    }
+  ]
+}
