@@ -1,5 +1,8 @@
 # UAT report: wallpaper crop preview over the settings form (2026-11-29)
 
+Filed as issue [#545](https://github.com/cristoslc/bb-plugin-focus-board/issues/545)
+(`[Bug]: The wallpaper crop preview paints over the settings form at phone width`).
+
 Report source: the operator's phone screenshot, copied byte for byte to
 `docs/screenshots/issue-wallpaper-phone-20261129/operator-report.jpg`
 (900x2000 JPEG, so about 412x915 CSS at a device pixel ratio near 2.18).

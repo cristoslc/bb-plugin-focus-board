@@ -2,7 +2,8 @@
 
 Evidence for the phone bug filed on 2026-11-29: at 412x915, picking a photo
 wallpaper paints the crop preview's window over the URL field, the Dim slider,
-the Fit control and the Remove wallpaper row.
+the Fit control and the Remove wallpaper row. Issue
+[#545](https://github.com/cristoslc/bb-plugin-focus-board/issues/545).
 
 - `operator-report.jpg`: the operator's screenshot (900x2000, about 412x915 CSS).
 - `phone-before-no-wallpaper.png`: the Appearance tab before a wallpaper is picked.
