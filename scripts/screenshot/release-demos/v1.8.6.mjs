@@ -29,6 +29,58 @@ const DONE_PILL = `${DONE_LANE} [data-sweep-button]`;
 // lookup must exclude them.
 const YOUNG_CARD = '[data-thread-card="thr_doneyoung"]:not([data-transport-ghost])';
 
+/**
+ * The board re-locks a lane and shifts the lanes after a programmatic scroll
+ * (the v1.8.5 capture's setup comment: "the pan settles and corrects") — a
+ * rect read immediately after scrollIntoView can describe a layout that then
+ * moves, so a click at those coordinates lands on whatever drifts there (the
+ * first take armed Idle · Earlier instead of Done). Poll until the target's
+ * center stops moving between two reads, then return the settled point.
+ */
+async function settledPoint(g, selector) {
+  const centerOf = (sel) =>
+    g.page.evaluate((s) => {
+      const el = document.querySelector(s);
+      if (!(el instanceof HTMLElement)) throw new Error(`no element for ${s}`);
+      const r = el.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    }, selector);
+  // Scroll once; the board's settle dance then re-locks the lanes, so poll
+  // the center with READ-ONLY reads — every re-scroll restarts the shift.
+  await g.page.evaluate((s) => {
+    const el = document.querySelector(s);
+    if (!(el instanceof HTMLElement)) throw new Error(`no element for ${s}`);
+    el.scrollIntoView({ block: "center", behavior: "instant" });
+  }, selector);
+  await g.sleep(400);
+  let previous = await centerOf(selector);
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    await g.sleep(350);
+    const current = await centerOf(selector);
+    if (Math.abs(current.x - previous.x) < 2 && Math.abs(current.y - previous.y) < 2) {
+      return current;
+    }
+    previous = current;
+  }
+  throw new Error(`${selector} never settled after scrolling (last at ${JSON.stringify(previous)})`);
+}
+
+/**
+ * Click a scoped control at its own coordinates: the pointer glides there so
+ * the gesture is visible, then the click lands as a real pointer event. The
+ * Idle lanes also propose exactly two threads on this board, so the arm and
+ * confirm clicks must reach the DONE lane's pill, not the first button in
+ * the document that carries the sentence — and must land where the layout
+ * actually settles.
+ */
+async function clickScoped(g, selector, shotName, { settle = 0.9, frames = 4 } = {}) {
+  const point = await settledPoint(g, selector);
+  await g.glide(point, { frames });
+  await g.page.mouse.click(point.x, point.y);
+  await g.shot(shotName, { hold: settle });
+  return point;
+}
+
 export const demos = [
   {
     id: "done-arm-will-archive",
@@ -60,7 +112,7 @@ export const demos = [
       // the young card stays unselected at rest — clickable into the
       // selection, never painted. Assert the membership the bullet names
       // rather than film it unverified.
-      await g.clickAria("Arm sweep for this column: 2 eligible threads", { settle: 1.5 });
+      await clickScoped(g, DONE_PILL, "armed-only-will-archive", { settle: 1.5 });
       const armed = await g.page.evaluate(() => {
         const lane = document.querySelector('[data-column-id="done"]');
         if (!lane) throw new Error("no Done lane");
@@ -102,12 +154,21 @@ export const demos = [
       if (reveal !== true) throw new Error("the young card carries no hover join affordance to reveal");
       await g.hover(YOUNG_CARD, { settle: 1.8 });
       // Confirm: the two armed cards archive out; the young Done card stays
-      // in the lane, still labelled with its stamp. Poll past the wiping
-      // ghosts before the closing shot.
-      await g.clickAria(
-        "Confirm sweep of 2 threads from this column to Archive; click away to disarm",
-        { settle: 1.3 },
-      );
+      // in the lane, still labelled with its stamp. Assert the pill is the
+      // armed Done pill (not some other lane's arm) before clicking, then
+      // poll past the wiping ghosts before the closing shot.
+      const pillState = await g.page.evaluate((sel) => {
+        const pill = document.querySelector(sel);
+        if (!(pill instanceof HTMLElement)) return null;
+        return {
+          pressed: pill.getAttribute("aria-pressed"),
+          label: pill.getAttribute("aria-label") ?? "",
+        };
+      }, DONE_PILL);
+      if (pillState?.pressed !== "true" || !pillState.label.startsWith("Confirm sweep of 2 threads from this column to Archive")) {
+        throw new Error(`the Done pill is not the armed confirm (got ${JSON.stringify(pillState)})`);
+      }
+      await clickScoped(g, DONE_PILL, "confirm-swept", { settle: 1.3 });
       let settled = false;
       for (let attempt = 0; attempt < 20 && !settled; attempt += 1) {
         settled = await g.page.evaluate(
