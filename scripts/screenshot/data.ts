@@ -61,6 +61,11 @@ export const SIM_DONE_IDS: readonly string[] = [
   // only): eight Done siblings past the sweep threshold, so their family's
   // context lane chips the row's tail.
   ...Array.from({ length: 8 }, (_, index) => `thr_donemore_c${index}`),
+  // The young-Done fixture's thread (SIM_DONE_YOUNG_THREADS, `?doneyoung=1`
+  // only): marked Done inside the sweep threshold, so an armed Done lane
+  // leaves it unpainted. Ids that are not on a given board are harmless:
+  // doneIds is a set read by id.
+  "thr_doneyoung",
 ];
 
 /**
@@ -93,6 +98,11 @@ export const SIM_DONE_RECORDS: Record<string, { doneAt: string }> = {
       { doneAt: new Date(SIM_NOW - (2.5 + index * 0.05) * DAY).toISOString() },
     ]),
   ),
+  // The young-Done fixture: Done well inside the 2-day sweep threshold (the
+  // harness's resolved `sweep_config_get`), so the Done sweep can never
+  // propose it — an armed Done lane leaves this card unpainted while its
+  // age chip still names the Done stamp.
+  thr_doneyoung: { doneAt: new Date(SIM_NOW - 6 * HOUR).toISOString() },
 };
 
 /**
@@ -1365,6 +1375,26 @@ export const SIM_DONE_MORE_THREADS: readonly SimThread[] = [
       lastReadAt: SIM_NOW - (2.5 + index * 0.05) * DAY,
     }),
   ),
+];
+
+/**
+ * The young-Done fixture (`?doneyoung=1` on top of `?demo=1`, v1.8.6's
+ * armed-Done-sweep gif): one thread marked Done six hours ago whose last
+ * write is thirty-three minutes old — the shape the operator's 2026-11-28
+ * report turned on. The Done sweep cannot propose it (the 2-day threshold,
+ * `sweep_config_get`), so an armed Done lane paints only the older cards
+ * while this one stays unselected at rest: its chip names the stamp
+ * ("Done 6h ago", last activity in the tooltip) and its join affordance
+ * reveals on hover only. Gated behind its own flag so neither the UAT
+ * fixtures nor the standard demo shots ever see it.
+ */
+export const SIM_DONE_YOUNG_THREADS: readonly SimThread[] = [
+  thread({
+    id: "thr_doneyoung",
+    displayTitle: "Draft the archive sweep rollout note",
+    updatedAt: SIM_NOW - 33 * MINUTE,
+    lastReadAt: SIM_NOW - 33 * MINUTE,
+  }),
 ];
 
 /**

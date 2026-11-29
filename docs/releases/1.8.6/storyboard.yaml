@@ -1,0 +1,13 @@
+version: 1.8.6
+demos:
+  - bullet: "**An armed Done sweep paints only the cards it will archive, and each Done card names how long it has been Done.**"
+    gif: docs/screenshots/release-demos/v1.8.6-done-arm-will-archive.gif
+    caption: "Arm the Done sweep: the amber lands on the cards it will archive, the young Done card joins only on hover, and confirm leaves it Done."
+    steps:
+      - "?demo=1&doneyoung=1 stages a Done card marked Done 6h ago (its last write 33m ago) beside the archivable ones, every chip naming the Done stamp"
+      - "arm the Done lane's sweep: the pill reads 2 to Archive and the amber lands on the two past-threshold cards only"
+      - "hover the young card: its join affordance reveals amber on hover only"
+      - "confirm: the two archive out; the young Done card stays, still labelled Done 6h ago"
+skips:
+  - bullet: "**`bb focus-board sweep` runs again on a large board.**"
+    reason: "A CLI, not the board; the harness renders no terminal."
