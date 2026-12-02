@@ -232,9 +232,9 @@ merging into `dev`, releasing, changelog writing, or tagging.
   constant is the one-line flip.
 - The screenshots get a judgement pass before tagging. A non-vision agent
   asks a vision-capable model per its vision-dispatch spoke
-  (`llm -m synthetic/infinite:small:vision -f <prompt-file> -a <shots...>`,
+  (`llm -m cove/infinite:small:vision -f <prompt-file> -a <shots...>`,
   falling back to `llm -m kimi-k2.7-code:cloud` and then `kimi`,
-  synthetic/kimi-k3, as the verified fallbacks when the first dispatch
+  cove/vision:super-ultra-heavy, as the verified fallbacks when the first dispatch
   errors), demanding a SHOT-OK or SHOT-BROKEN verdict with a reason per
   image. Lanes that
   continue past the right edge under horizontal scrolling are normal for
