@@ -1,0 +1,5 @@
+version: 1.8.7
+demos: []
+skips:
+  - bullet: "**`focus_board_link_issue` refuses a chip on a thread that dispatches children.**"
+    reason: "An agent tool's refusal, not a board surface; the harness renders no tool calls."
