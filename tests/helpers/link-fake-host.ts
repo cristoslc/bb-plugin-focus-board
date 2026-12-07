@@ -18,6 +18,12 @@ export async function setup(opts: {
   threads?: string[];
   /** gitRemoteUrl the stubbed projects.get returns (null = no remote). */
   projectRemote?: string | null;
+  /**
+   * nonDeletedChildCount the stubbed threads.childSummary answers with. The
+   * link tool asks it whether the calling thread dispatches children, so a
+   * suite that leaves this at 0 models a childless (redwork) thread.
+   */
+  childCount?: number;
 } = {}): Promise<LinkTestHost> {
   const meta = new Map<string, JsonValue>();
   const remote = "projectRemote" in opts ? opts.projectRemote : "https://github.com/a/b.git";
@@ -33,6 +39,10 @@ export async function setup(opts: {
       },
       threads: {
         list: async () => (opts.threads ?? []).map((id) => ({ id })),
+        childSummary: async (_args: { threadId: string }) => ({
+          nonDeletedChildCount: opts.childCount ?? 0,
+          unarchivedDescendantCount: opts.childCount ?? 0,
+        }),
         get: async (args: { threadId: string }) => ({
           id: args.threadId,
           projectId: "project-test",
