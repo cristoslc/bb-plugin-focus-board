@@ -4237,7 +4237,7 @@ export default async function plugin(bb: BbPluginApi) {
   bb.agents.registerTool({
     name: LINK_AGENT_TOOL,
     description:
-      "Link this bb thread to a tracker item so the Focus Board card shows a chip: a GitHub issue or pull request (live status dot), or any other https URL the conversation turns up (external tracker, chip reads the label or hostname). Call it right after you open or file the item, passing its URL.",
+      "Link this bb thread to a tracker item so the Focus Board card shows a chip: a GitHub issue or pull request (live status dot), or any other https URL the conversation turns up (external tracker, chip reads the label or hostname). Call it right after you open or file the item, passing its URL. Refused on a thread that dispatches children: there the chip belongs to the child that did the work.",
     instructions: [
       "Linking work to tracker items: whenever you open or file a GitHub issue",
       "or pull request for this thread's work, call focus_board_link_issue with",
@@ -4247,6 +4247,12 @@ export default async function plugin(bb: BbPluginApi) {
       "chip text when the conversation turns such an item up. One call per",
       "item; prefer the URL form (a bare GitHub number needs a GitHub remote",
       "on the thread's project).",
+      "One rule overrides that nudge: a thread that dispatches children must not link itself.",
+      "An orchestrator routes every brief, so the chip belongs to the child that",
+      "did the work: link the child's thread instead",
+      "(`bb focus-board link set <child-thread-id> <url>`, the ids read from",
+      '`bb thread list --parent-thread "$BB_THREAD_ID"`), or have the child link',
+      "itself from inside the child. The tool refuses a dispatcher's own call.",
       "If focus_board_link_issue is unavailable in your session (Copilot CLI",
       "sessions, for one, are not served bb plugin tools), fall back to the",
       "bb CLI instead of telling the user the tool is missing:",
@@ -4284,6 +4290,20 @@ export default async function plugin(bb: BbPluginApi) {
         content: [{ type: "text" as const, text }],
         isError: true as const,
       });
+      // The chip rule from the thread hierarchy: an orchestrator routes every
+      // brief, so a chip on it accumulates against the child that did the
+      // work. `threads.childSummary` chosen over a paged threads.list scan
+      // because it answers this in one server-side count, and it counts
+      // archived children too, so a thread that has ever dispatched stays
+      // refused.
+      const children = await bb.sdk.threads.childSummary({
+        threadId: ctx.threadId,
+      });
+      if (children.nonDeletedChildCount > 0) {
+        return linkError(
+          `Refused: this thread dispatches children, and a Focus Board chip belongs to the child that did the work, not to the thread that routed it. Link the child's thread instead: bb focus-board link set <child-thread-id> <url> (list them with bb thread list --parent-thread ${ctx.threadId}), or have the child call ${LINK_AGENT_TOOL} itself.`,
+        );
+      }
       const now = new Date();
       const parsed = params.url === undefined ? null : parseGithubItemUrl(params.url);
       let link: ThreadLink;

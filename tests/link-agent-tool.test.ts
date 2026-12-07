@@ -144,6 +144,51 @@ describe("focus_board_link_issue execution (number form)", () => {
   });
 });
 
+describe("focus_board_link_issue on a thread that dispatches children", () => {
+  // The constitution's thread hierarchy: an L0 commander and an L1 lane
+  // lieutenant must not carry a ticket chip, because the chip belongs to the
+  // child that did the redwork. The tool's always-present nudge is what made
+  // ten live orchestrators chip themselves, so the tool refuses here.
+  it("refuses the dispatcher's own chip and writes no link", async () => {
+    const { harness, meta } = await setup({
+      threads: ["thread-parent"],
+      childCount: 1,
+    });
+    const result = await harness.callAgentTool("focus_board_link_issue", {
+      url: "https://github.com/cristoslc/bb-plugin-focus-board/pull/9",
+    });
+    expect((result as { isError?: boolean }).isError).toBe(true);
+    expect(linksOf(meta, "thread-parent")).toBeUndefined();
+    const text = JSON.stringify(result);
+    // The rule, why it lands here, and the exact fix the agent must run.
+    expect(text).toMatch(/dispatches children/);
+    expect(text).toMatch(/chip belongs to the child/);
+    expect(text).toMatch(/bb focus-board link set <child-thread-id> <url>/);
+  });
+
+  it("still links a childless thread exactly as before", async () => {
+    const { harness, meta } = await setup({
+      threads: ["thread-childless"],
+      childCount: 0,
+    });
+    const result = await harness.callAgentTool(
+      "focus_board_link_issue",
+      { url: "https://github.com/cristoslc/bb-plugin-focus-board/issues/77" },
+      { threadId: "thread-childless", projectId: "project-test" },
+    );
+    expect((result as { isError?: boolean }).isError).toBeFalsy();
+    expect(linksOf(meta, "thread-childless")).toHaveLength(1);
+  });
+
+  it("teaches the dispatcher exception in the always-present nudge", async () => {
+    const { host } = await setup();
+    const instructions = registered(host)[0].instructions!;
+    expect(instructions).toMatch(/dispatches children/);
+    expect(instructions).toMatch(/must not link itself/);
+    expect(instructions).toMatch(/bb focus-board link set <child-thread-id> <url>/);
+  });
+});
+
 describe("focus_board_link_issue validation", () => {
   it("rejects input with neither url nor number (parse failure throws)", async () => {
     const { host, harness } = await setup();

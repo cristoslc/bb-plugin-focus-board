@@ -9,6 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+#### Ticket chips
+
+- **`focus_board_link_issue` refuses a chip on a thread that dispatches children.** The chip belongs to the child that did the work, so the tool returns the rule and the `bb focus-board link set <child-thread-id> <url>` fix instead of writing the link. A childless thread links exactly as it did before.
+
 ### Fixed
 
 ## [1.8.6] - 2026-11-29
