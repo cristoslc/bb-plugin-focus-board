@@ -11,20 +11,53 @@ to verify it is still there.
 warning: experimental_threadHeaderAction is retired from SDK typings. Register a thread action with placement "header" instead: app.slots.experimental_threadAction({ id, title, icon, group, placement: "header", item }). Existing plugins remain supported. See bb-plugin-authoring, frontend-registration.md#a-button-in-the-thread-header.
 ```
 
-Where: `app.tsx:4743` registers the board's thread header control through `app.slots.experimental_threadHeaderAction`, and `components/thread-header-actions.tsx` supplies its component. The host prints the warning once per build and once per source location, so the second copy names the registration site.
+Where: `app.tsx:5373` registers the board's thread header control through `app.slots.experimental_threadHeaderAction`, and `components/thread-header-actions.tsx` supplies its component. The host prints the warning once per build and once per source location, so the second copy names the registration site.
 
-Why it is not fixed inline: the replacement does not exist in the SDK we compile against. `@get-bb/plugin-sdk` at `0.6.19` declares `experimental_threadHeaderAction(registration)` and has no `experimental_threadAction` slot, so swapping the call today means calling a method the typings do not have, which the typecheck would refuse and a cast would only hide. The host is ahead of the package.
+Why it is not fixed inline, in two halves. The replacement takes a declarative action instead of a component. The SDK we compile against has no such slot. The warning reads like a rename. It is not one.
 
-What the fix actually requires, checked against `@get-bb/plugin-sdk@0.6.150` (the newest published version, fetched and read on 2026-11-18):
+### The replacement cannot mount a component
 
-- `0.6.150` declares `experimental_threadAction<Data = undefined>(registration: PluginThreadActionRegistration<Data>): void` (`bundled-types/bb-plugin-sdk.d.ts:25676`), and that registration carries the `placement: "header"` the warning names.
-- `0.6.150` no longer declares `experimental_threadHeaderAction` at all, so the swap is not optional past that point: the old call stops compiling.
-- The jump is `0.6.19` to `0.6.150`. A package that crossed 131 published versions is an upgrade with its own audit, not a rename inside a chore commit: every slot, RPC schema and host-capability probe the board reads needs checking against the new declarations, and the panel and pane surfaces this repo leans on (split layout, native pane, family state) are all experimental and free to move.
+`app.slots.experimental_threadAction` is declarative. Its registration carries `id`, `title`, `icon` (a `BbIconName` string), `group`, `order?`, `placement?`, `useData?` and `item(input) → { label, icon, run } | null`. The host draws the button. The plugin renders nothing.
 
-So the warning stays until an SDK upgrade lands. It is honest noise: the host supports the retired call ("Existing plugins remain supported"), the build succeeds, and nothing ships differently because of it.
+`placement: "header"` narrows that further, per the host's own reference (`bb-plugin-authoring`, `frontend-registration.md#a-button-in-the-thread-header`):
+
+- The host draws an outline button carrying the action's icon and label, after the workspace's Open button, with `detail` as its tooltip.
+- Several header actions share one split button: the first is the main button, the rest are rows in the menu behind it.
+- Header buttons never show `choices`.
+- At compact width and in narrow split panes the buttons fold into bb's own thread menu, at its top.
+
+The board's control has no direct translation into that shape. It is one trigger carrying the plugin mark and a caret. It opens one popover with three rows, marks Done as a checked `menuitemradio`, and opens two dialogs. Under the new slot those three rows become three registrations on one split button. There is no checked state to draw: a dynamic `label` can flip between Mark Done and Mark Not Done, and `detail` reaches only a tooltip. The Snooze and New-child dialogs have no mount point inside `run`.
+
+bb's own Git plugin shows how a dialog rides along. It registers a header action `{ id: "commit", placement: "header", group: "git", title: "Commit", icon: "GitBranch", useData, item }` beside `experimental_appOverlay({ id: "commit-dialog", component })`.
+
+### The SDK gate
+
+- `package-lock.json` pins `@get-bb/plugin-sdk` at `0.6.19` (the range is `^0.6.19`). That version declares `experimental_threadHeaderAction` and has no `experimental_threadAction` at all.
+- Swapping the call against it fails the typecheck, measured 2026-12-07: `app.tsx(5373,13): error TS2551: Property 'experimental_threadAction' does not exist on type 'PluginAppSlots'. Did you mean 'experimental_threadHeaderAction'?`
+- `0.6.150` declares `experimental_threadAction<Data = undefined>(registration: PluginThreadActionRegistration<Data>)` and no longer declares the old slot. Latest published is `0.6.237`, same shape.
+- The host is not the gate. bb 0.51.0's frontend keeps the new slot, and its bundled Git, thread-list and push-notifications plugins already register actions through it.
+
+So the warning stays until the upgrade lands. Bumping to `0.6.237` and running the typecheck, measured 2026-12-07, breaks six things in three files:
+
+- `experimental_useSidebarThreadActions` is no longer exported (`app.tsx:6`).
+- `experimental_threadHeaderAction` is gone (`app.tsx:5373`), which is the migration itself.
+- `ThreadChatMessageAction` is no longer exported (`components/thread-pane.tsx:16`).
+- `ThreadChatProps` no longer takes `messageActions` (`components/thread-pane.tsx:1390`).
+- `ThreadTimelineArgs` no longer takes `afterSequence` (`server.ts:2244`), so the timeline paging call changes shape.
+- One knock-on implicit `any` at `components/thread-pane.tsx:571`.
+
+Each of those removals has behaviour behind it. The sidebar actions hook, the chat's message actions and the timeline's paging each need a replacement and its own tests, so the bump is its own task rather than a step inside this one.
+
+The warning is honest noise today. The host supports the retired call ("Existing plugins remain supported"), the build succeeds, and nothing ships differently because of it.
 
 Not the cause of the 2026-11-20 report. That report's control rendered but its menu opened off screen on macOS, because the popover rendered inline inside the header row and the desktop build translates that row (`transform` re-anchors `position: fixed` descendants to it). The slot was never the problem: the entries work as soon as the menu leaves that subtree (`components/menu-popover.tsx`, evidence in `docs/screenshots/thread-header-popover-macos/`).
 
-How to verify it is still there: `npm run build` and read the first two lines of output, or `grep -n "experimental_threadHeaderAction" app.tsx`.
+How to verify it is still there: `npm run build` and read the two warning lines, or `grep -n "experimental_threadHeaderAction" app.tsx`.
 
-How to close it: bump `@get-bb/plugin-sdk`, replace the registration at `app.tsx:4743` with `app.slots.experimental_threadAction({ id, title, icon, group, placement: "header", item })`, confirm the header control still renders in a live window (the board's Done, Snooze and New-child actions on a thread page), and delete this entry.
+How to close it, as one scoped task rather than a rename:
+
+- Bump `@get-bb/plugin-sdk` to a version that declares `experimental_threadAction`. Audit the board's slots, RPC schemas and capability probes against it, and land the bump as its own reviewable change.
+- Settle the control's new shape before writing it: three header-action registrations on one split button, or fewer, with Done's state in a flipping label.
+- Mount `SnoozeDialog` and `NewThreadModal` from an `experimental_appOverlay`, the way bb's Git plugin mounts its commit dialog.
+- Rewrite the surfaces that pin the current control: `tests/thread-header-actions.test.tsx`, `tests/thread-pane-header-board-menu.test.tsx`, the `experimental_threadHeaderAction` stub in `tests/helpers/app-fake-sdk.tsx`, the two coverage-matrix rows, and the `uat-pane-phone.yaml` and `uat-pane-archive.yaml` steps that tap Mark Done in the header.
+- Then delete this entry.
