@@ -9,8 +9,10 @@ import {
   isStateFilterValue,
   matchesFilter,
   parseStoredStateFilter,
+  searchMatchedIds,
   threadState,
 } from "../components/grouping";
+import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import type { TicketRef } from "../lib/tickets";
 import { thread } from "./thread-fixture";
 
@@ -320,6 +322,55 @@ describe("matchesFilter", () => {
 
   it("an unassigned thread matches no group name (empty resolver value)", () => {
     expect(matchesFilter(t, "epic", undefined, undefined, () => "")).toBe(false);
+  });
+});
+
+describe("searchMatchedIds", () => {
+  // The reveal pass's half of the toolbar search: which threads the query
+  // hits, one id per hit, over the board's own visible set. The family keep
+  // pass already keeps a matching descendant's family; this set names the
+  // descendant so the card can open the path to it.
+  const parent = thread({ id: "thr_parent", displayTitle: "Parent orchestrator" });
+  const child = thread({
+    id: "thr_child",
+    parentThreadId: "thr_parent",
+    displayTitle: "Fix INC-15 crash",
+  });
+  const sibling = thread({
+    id: "thr_sibling",
+    parentThreadId: "thr_parent",
+    displayTitle: "Unrelated share",
+  });
+
+  it("returns an empty set for an empty or blank query", () => {
+    expect(searchMatchedIds([parent, child], "").size).toBe(0);
+    expect(searchMatchedIds([parent, child], "   ").size).toBe(0);
+  });
+
+  it("names the matching descendant and nothing else", () => {
+    expect([...searchMatchedIds([parent, child, sibling], "INC-15")]).toEqual(["thr_child"]);
+  });
+
+  it("names a ticket-chip hit on a child", () => {
+    const refsFor = (t: PluginSidebarThread) =>
+      t.id === "thr_sibling"
+        ? [
+            {
+              raw: "PROJ-142",
+              tracker: "external" as const,
+              href: "https://tracker.example.com/PROJ-142",
+            },
+          ]
+        : [];
+    expect([...searchMatchedIds([parent, child, sibling], "proj-142", undefined, refsFor)]).toEqual([
+      "thr_sibling",
+    ]);
+  });
+
+  it("names every matching member, parents and children alike", () => {
+    expect(
+      [...searchMatchedIds([parent, child, sibling], "orchestrator")],
+    ).toEqual(["thr_parent"]);
   });
 });
 

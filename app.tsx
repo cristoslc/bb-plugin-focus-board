@@ -61,6 +61,7 @@ import {
   matchesFilter,
   NO_GROUP_BUCKET,
   parseStoredStateFilter,
+  searchMatchedIds,
   threadState,
 } from "./components/grouping";
 import { staleErrorAckIds } from "./lib/error-ack-metadata";
@@ -2395,6 +2396,17 @@ function BoardPage({ subPath }: { subPath: string }) {
   // Search runs inside filterFamilies (it keeps the whole family on a hit and
   // dims non-matching members), so `searched` is just the kept set.
   const searched = filtered;
+  // The reveal set: which visible threads the query itself matched, so a
+  // family card can open the path to a matching child instead of leaving it
+  // behind its fold (operator report, 2026-12-08). Undefined while the box is
+  // empty, so the board renders exactly as stored.
+  const searchMatchIds = useMemo(
+    () =>
+      search.trim() === ""
+        ? undefined
+        : searchMatchedIds(searched, search, projectNameFor, ticketRefsFor, groupNameFor),
+    [searched, search, projectNameFor, ticketRefsFor, groupNameFor],
+  );
 
   // Single assembly: buildColumns → nestUnderParents. The nesting result's
   // map (not the raw family index) drives which children render as nested
@@ -5059,6 +5071,7 @@ function BoardPage({ subPath }: { subPath: string }) {
             hideIdleFamilyIds={hideIdleFamilies}
             onFamilyHideIdleChange={setFamilyHideIdle}
             onSetFamilyStateMany={setFamilyStateMany}
+            searchMatchIds={searchMatchIds}
             collapsedGroupIds={collapsedGroups}
             onGroupCollapsedChange={setGroupCollapsed}
             dimmedIds={dimmedIds}

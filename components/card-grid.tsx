@@ -71,6 +71,12 @@ export interface CardGridProps {
   hideIdleFamilyIds?: ReadonlySet<string>;
   /** Reports a family card's idle-filter gesture (fold key, hidden state). */
   onFamilyHideIdleChange?: (parentId: string, hide: boolean) => void;
+  /**
+   * The thread ids the toolbar's active search matched; absent while the
+   * query box is empty. A family card with a matched descendant opens its
+   * rows for this render only; the stored fold is never written.
+   */
+  searchMatchIds?: ReadonlySet<string>;
   projectNameFor: (projectId: string) => string;
   /** GitHub repo base per project ("https://github.com/owner/repo"), when known. */
   repoBaseFor: (projectId: string) => string | null;
@@ -178,6 +184,7 @@ export function CardGrid({
   onFamilyCollapsedChange,
   hideIdleFamilyIds,
   onFamilyHideIdleChange,
+  searchMatchIds,
   projectNameFor,
   repoBaseFor,
   statusFor,
@@ -256,6 +263,7 @@ export function CardGrid({
               onFamilyCollapsedChange={onFamilyCollapsedChange}
               hideIdleFamilyIds={hideIdleFamilyIds}
               onFamilyHideIdleChange={onFamilyHideIdleChange}
+              searchMatchIds={searchMatchIds}
               projectNameFor={projectNameFor}
               repoBaseFor={repoBaseFor}
               statusFor={statusFor}
@@ -303,6 +311,7 @@ function GridCard({
     onFamilyCollapsedChange,
     hideIdleFamilyIds,
     onFamilyHideIdleChange,
+    searchMatchIds,
     projectNameFor,
     repoBaseFor,
     statusFor,
@@ -351,6 +360,7 @@ function GridCard({
       onCollapsedChange={(collapsed) => onFamilyCollapsedChange?.(thread.id, collapsed)}
       hideIdleChildren={hideIdleFamilyIds?.has(thread.id)}
       onHideIdleChildrenChange={(hide) => onFamilyHideIdleChange?.(thread.id, hide)}
+      searchMatchIds={searchMatchIds}
       snoozeFor={snoozeFor}
       pulseRateFor={pulseRateFor}
       doneIds={doneIds}
