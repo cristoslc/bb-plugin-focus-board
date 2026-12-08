@@ -399,6 +399,13 @@ interface BoardProps {
   /** Reports a family card's idle-filter gesture (fold key, hidden state). */
   onFamilyHideIdleChange?: (parentId: string, hide: boolean) => void;
   /**
+   * The thread ids the toolbar's active search matched; absent while the
+   * query box is empty. A family card with a matched descendant opens its
+   * rows for this render only, so the hit is visible without expanding the
+   * family by hand; the stored `collapsedFamilyIds` set is never written.
+   */
+  searchMatchIds?: ReadonlySet<string>;
+  /**
    * The lane menu's bulk form of the two per-card controls above: fold or
    * unfold every family in one lane, or hide/show their idle children, in ONE
    * write (the server's `family_state_set_many`). `keys` are the lane's fold
@@ -718,6 +725,7 @@ function BoardBase({
   onFamilyCollapsedChange,
   hideIdleFamilyIds,
   onFamilyHideIdleChange,
+  searchMatchIds,
   collapsedGroupIds,
   onGroupCollapsedChange,
   projectNameFor,
@@ -2665,6 +2673,7 @@ function BoardBase({
           onFamilyCollapsedChange={onFamilyCollapsedChange}
           hideIdleFamilyIds={hideIdleFamilyIds}
           onFamilyHideIdleChange={onFamilyHideIdleChange}
+          searchMatchIds={searchMatchIds}
           projectNameFor={projectNameFor}
           repoBaseFor={repoBaseFor}
           statusFor={statusFor}
@@ -4228,6 +4237,7 @@ function BoardBase({
                           onHideIdleChildrenChange={(hide) =>
                             onFamilyHideIdleChange?.(cardFoldKey, hide)
                           }
+                          searchMatchIds={searchMatchIds}
                           snoozeFor={snoozeFor}
                           pulseRateFor={pulseRateFor}
                           doneIds={doneIds}

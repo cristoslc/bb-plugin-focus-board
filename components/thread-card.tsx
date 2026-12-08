@@ -308,6 +308,14 @@ export interface ThreadCardProps {
   hideIdleChildren?: boolean;
   /** Reports an idle-filter gesture. Paired with `hideIdleChildren`. */
   onHideIdleChildrenChange?: (hide: boolean) => void;
+  /**
+   * The thread ids the toolbar's active search matched; absent while the
+   * query box is empty. A family with a matched child or grandchild renders
+   * its rows open (and keeps a matched idle member through the idle filter)
+   * for this render only, so the hit is on screen without expanding the
+   * family by hand. The stored fold and idle sets are never written.
+   */
+  searchMatchIds?: ReadonlySet<string>;
   /** GitHub repo base for the thread's project, when it has one. */
   repoHrefBase?: string;
   /** GitHub cache status lookup (repo slug + number), when it is wired. The
@@ -1149,6 +1157,7 @@ export function ThreadCardImpl({
   onCollapsedChange,
   hideIdleChildren,
   onHideIdleChildrenChange,
+  searchMatchIds,
   // Ruler+wrap mini cards: tighter padding and type, no ticket chips.
   compact = false,
   onAttentionEnter,
@@ -1170,13 +1179,29 @@ export function ThreadCardImpl({
   // card text turns that same long press into a selection or an iOS callout
   // instead of a pan.
   const coarsePointer = usePointerCoarse();
+  const children = childThreads ?? [];
+  // The search reveal (operator report, 2026-12-08: typing a child's ticket
+  // ref still meant expanding its parent by hand). A descendant the active
+  // query matched opens the family's rows for THIS render only — the stored
+  // fold is read, never rewritten — so the hit is visible without a click.
+  // The walk covers the one sub-tier the display depth cap allows, which is
+  // exactly the path a matching grandchild needs: its child row must show
+  // too, or the sub-row would hang under a hidden ancestor.
+  const searchHit = (id: string): boolean => searchMatchIds?.has(id) === true;
+  const searchHitInSubtree = (child: PluginSidebarThread): boolean =>
+    searchHit(child.id) ||
+    (grandchildThreadsByParent?.get(child.id) ?? []).some((sub) => searchHit(sub.id));
+  const revealSearchRows =
+    searchMatchIds !== undefined && children.some(searchHitInSubtree);
   // Controlled when `isCollapsed` is supplied (the app persists the set);
-  // otherwise local state preserves the pre-persistence toggle behavior.
+  // otherwise local state preserves the pre-persistence toggle behavior. A
+  // matched descendant overrides both: the hit wins over a stored fold.
   const [localCollapsed, setLocalCollapsed] = useState(false);
-  const collapsed = isCollapsed ?? localCollapsed;
+  const storedCollapsed = isCollapsed ?? localCollapsed;
+  const collapsed = storedCollapsed && !revealSearchRows;
   const toggleCollapsed = () => {
-    if (isCollapsed === undefined) setLocalCollapsed(!collapsed);
-    else onCollapsedChange?.(!collapsed);
+    if (isCollapsed === undefined) setLocalCollapsed(!storedCollapsed);
+    else onCollapsedChange?.(!storedCollapsed);
   };
   // The idle-children filter mirrors the fold's controlled/uncontrolled
   // split exactly: persisted by the app when supplied, local otherwise.
@@ -1238,7 +1263,6 @@ export function ThreadCardImpl({
     });
     return refs.length === 0 ? [] : ticketChipRows(refs);
   };
-  const children = childThreads ?? [];
   // The fold's count names what folding hides: the rows plus their sub-rows
   // (the toggle's summary and the "N child threads" label both fold the tier
   // the card's rows region carries — a child row's own children hide with
@@ -1281,15 +1305,23 @@ export function ThreadCardImpl({
   const isIdleSubtree = (child: PluginSidebarThread): boolean =>
     isIdleChild(child) &&
     (grandchildThreadsByParent?.get(child.id) ?? []).every(isIdleSubtree);
+  // The search reveal beats the idle filter for the members it names: the
+  // operator typed the query, so the matching idle child (and the idle
+  // ancestor row that carries a matching sub-row) stays on screen. Every
+  // other idle member keeps hiding, so the filter's promise — never hide a
+  // thread that wants the operator — still holds and the reveal stays
+  // scoped to what the query asked for.
   const visibleChildren = hideIdle
-    ? children.filter((child) => !isIdleSubtree(child))
+    ? children.filter((child) => !isIdleSubtree(child) || searchHitInSubtree(child))
     : children;
   // The sub-tier's one rendering rule, shared by every consumer: the rows
   // list these members, the strip paints them, and the fold's count names
   // them — so count, rows, and dots agree by construction.
   const visibleSubsFor = (parentId: string): readonly PluginSidebarThread[] => {
     const subs = grandchildThreadsByParent?.get(parentId) ?? [];
-    return hideIdle ? subs.filter((sub) => !isIdleSubtree(sub)) : subs;
+    return hideIdle
+      ? subs.filter((sub) => !isIdleSubtree(sub) || searchHit(sub.id))
+      : subs;
   };
   // A hidden child's sub-rows go with it; a visible child's own idle
   // sub-rows filter out too, so the fold's count names what the section
@@ -1385,11 +1417,13 @@ export function ThreadCardImpl({
   // The rows list's fold (see foldFamilyRows): false shows the whole-row
   // budget, true shows every row. Local like `localCollapsed`, so an
   // unpersisted peek at the rest of the family never leaks across sessions.
+  // A search reveal opens the whole list too: a hit past the budget must not
+  // stay behind a second click.
   const [showAllRows, setShowAllRows] = useState(false);
   // The rows the card renders: a whole-row budget, the rest behind the Show
   // all handle. The count and the strip keep reading `visibleRowCount` (the
   // whole family), so the fold never changes what the label claims.
-  const foldedRows = foldFamilyRows(visibleChildren, visibleSubsFor, showAllRows);
+  const foldedRows = foldFamilyRows(visibleChildren, visibleSubsFor, showAllRows || revealSearchRows);
   const rowsOverflow = foldedRows.totalRows > FAMILY_ROWS_BEFORE_FOLD;
 
   // The hovered dot's preview bubble (issue #174's overflow follow-up):
@@ -2280,14 +2314,16 @@ export function ThreadCardImpl({
                   );
                 })}
               </ul>
-              {rowsOverflow ? (
+              {rowsOverflow && !revealSearchRows ? (
                 // The fold's handle: the withheld rows stay one click away,
                 // and its label names the whole family, so the count above
                 // never disagrees with what the control reveals. The rows
                 // list carries no height cap and no scroll, so every
                 // rendered row stays whole (the old `max-h-64` scroll sliced
                 // its last row and hid the rest behind an invisible
-                // scrollbar with no affordance).
+                // scrollbar with no affordance). A search reveal already
+                // shows every row, so the handle is withheld then: it would
+                // offer a fold the reveal immediately undoes.
                 <button
                   type="button"
                   data-show-all-rows=""
@@ -2557,6 +2593,11 @@ export function sameCardProps(prev: ThreadCardProps, next: ThreadCardProps): boo
   const ids = cardSetIds(next);
   if (!sameSetMembership(prev.doneIds, next.doneIds, ids)) return false;
   if (!sameSetMembership(prev.errorAckIds, next.errorAckIds, ids)) return false;
+  // The search reveal set is board-wide, but a card only reads the
+  // membership of the ids it renders (its own plus the rows and sub-rows),
+  // exactly like the state-set props above: typing in the search box must
+  // repaint the families it reveals, and no others.
+  if (!sameSetMembership(prev.searchMatchIds, next.searchMatchIds, ids)) return false;
   // Whole-card content that is not a flag: the chip inputs and the maps.
   const prevLinks = prev.linkedIssues;
   const nextLinks = next.linkedIssues;

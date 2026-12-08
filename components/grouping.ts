@@ -315,6 +315,36 @@ export function matchesFilter(
 }
 
 /**
+ * The threads the toolbar's search query matches, one id per hit — the reveal
+ * pass's input. The board keeps a whole family when any member matches
+ * (`filterFamilies`), which dims the misses but leaves a matching child behind
+ * the family card's fold; this set names the hits themselves so the card can
+ * open the path to them (`components/thread-card` `searchMatchIds`).
+ *
+ * It runs the one search predicate (`matchesFilter`) over the caller's visible
+ * set, so a ticket-chip hit, a project or branch hit, and a group-name hit all
+ * count exactly as they do for the keep pass. An empty or blank query yields
+ * an empty set: the caller keeps the board folded.
+ */
+export function searchMatchedIds(
+  threads: readonly PluginSidebarThread[],
+  query: string,
+  projectNameFor?: (projectId: string) => string,
+  ticketRefsFor?: (thread: PluginSidebarThread) => readonly TicketRef[],
+  groupNameFor?: (thread: PluginSidebarThread) => string,
+): ReadonlySet<string> {
+  const trimmed = query.trim();
+  const ids = new Set<string>();
+  if (trimmed === "") return ids;
+  for (const thread of threads) {
+    if (matchesFilter(thread, trimmed, projectNameFor, ticketRefsFor, groupNameFor)) {
+      ids.add(thread.id);
+    }
+  }
+  return ids;
+}
+
+/**
  * The state-filter half of a thread's pass check, shared by every filter
  * entry point (filterThreads, nesting's threadPassesFilter): an EMPTY
  * selection shows every state; the "pinned" value matches a pinned thread
