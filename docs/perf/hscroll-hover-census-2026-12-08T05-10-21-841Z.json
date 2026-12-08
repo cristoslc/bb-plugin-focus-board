@@ -1,0 +1,607 @@
+{
+  "generatedAt": "2026-12-08T05:10:31.562Z",
+  "sampleMs": 50,
+  "blank": false,
+  "viewport": {
+    "width": 1440,
+    "height": 700
+  },
+  "geometry": {
+    "rect": {
+      "x": 0,
+      "y": 49,
+      "width": 1440,
+      "height": 651
+    },
+    "maxScroll": 10184
+  },
+  "sampled": 80,
+  "samples": [
+    {
+      "t": 3758.1999999284744,
+      "scrollLeft": 0,
+      "hovered": "thr_bulk_189_c0",
+      "runningTransitions": 112,
+      "cardTransitions": 112
+    },
+    {
+      "t": 3837.1999999284744,
+      "scrollLeft": 29,
+      "hovered": "thr_bulk_189_c0",
+      "runningTransitions": 112,
+      "cardTransitions": 112
+    },
+    {
+      "t": 3888.100000023842,
+      "scrollLeft": 79,
+      "hovered": "thr_bulk_237_c0",
+      "runningTransitions": 115,
+      "cardTransitions": 115
+    },
+    {
+      "t": 3939.1999999284744,
+      "scrollLeft": 137,
+      "hovered": "thr_bulk_237_c0",
+      "runningTransitions": 114,
+      "cardTransitions": 114
+    },
+    {
+      "t": 3990.5,
+      "scrollLeft": 180,
+      "hovered": "thr_bulk_237_c0",
+      "runningTransitions": 114,
+      "cardTransitions": 114
+    },
+    {
+      "t": 4041.399999976158,
+      "scrollLeft": 209,
+      "hovered": null,
+      "runningTransitions": 113,
+      "cardTransitions": 113
+    },
+    {
+      "t": 4092.6999999284744,
+      "scrollLeft": 266,
+      "hovered": "thr_bulk_3_c0",
+      "runningTransitions": 116,
+      "cardTransitions": 116
+    },
+    {
+      "t": 4143.600000023842,
+      "scrollLeft": 295,
+      "hovered": "thr_bulk_3_c0",
+      "runningTransitions": 116,
+      "cardTransitions": 116
+    },
+    {
+      "t": 4196,
+      "scrollLeft": 346,
+      "hovered": "thr_bulk_3_c0",
+      "runningTransitions": 114,
+      "cardTransitions": 114
+    },
+    {
+      "t": 4248.399999976158,
+      "scrollLeft": 389,
+      "hovered": "thr_bulk_285_c0",
+      "runningTransitions": 116,
+      "cardTransitions": 116
+    },
+    {
+      "t": 4299.5,
+      "scrollLeft": 461,
+      "hovered": "thr_bulk_285_c0",
+      "runningTransitions": 116,
+      "cardTransitions": 116
+    },
+    {
+      "t": 4350.799999952316,
+      "scrollLeft": 475,
+      "hovered": "thr_bulk_285_c0",
+      "runningTransitions": 115,
+      "cardTransitions": 115
+    },
+    {
+      "t": 4402.199999928474,
+      "scrollLeft": 540,
+      "hovered": null,
+      "runningTransitions": 112,
+      "cardTransitions": 112
+    },
+    {
+      "t": 4453.799999952316,
+      "scrollLeft": 583,
+      "hovered": "thr_bulk_51_c0",
+      "runningTransitions": 117,
+      "cardTransitions": 117
+    },
+    {
+      "t": 4504.5,
+      "scrollLeft": 648,
+      "hovered": "thr_bulk_51_c0",
+      "runningTransitions": 116,
+      "cardTransitions": 116
+    },
+    {
+      "t": 4555,
+      "scrollLeft": 677,
+      "hovered": "thr_bulk_51_c0",
+      "runningTransitions": 114,
+      "cardTransitions": 114
+    },
+    {
+      "t": 4606.699999928474,
+      "scrollLeft": 720,
+      "hovered": "thr_bulk_99_c0",
+      "runningTransitions": 116,
+      "cardTransitions": 116
+    },
+    {
+      "t": 4658.799999952316,
+      "scrollLeft": 778,
+      "hovered": "thr_bulk_99_c0",
+      "runningTransitions": 116,
+      "cardTransitions": 116
+    },
+    {
+      "t": 4710.600000023842,
+      "scrollLeft": 828,
+      "hovered": "thr_bulk_99_c0",
+      "runningTransitions": 115,
+      "cardTransitions": 115
+    },
+    {
+      "t": 4764.600000023842,
+      "scrollLeft": 864,
+      "hovered": "thr_bulk_147_c0",
+      "runningTransitions": 54,
+      "cardTransitions": 54
+    },
+    {
+      "t": 4815.399999976158,
+      "scrollLeft": 914,
+      "hovered": "thr_bulk_147_c0",
+      "runningTransitions": 10,
+      "cardTransitions": 10
+    },
+    {
+      "t": 4866.199999928474,
+      "scrollLeft": 972,
+      "hovered": "thr_bulk_147_c0",
+      "runningTransitions": 10,
+      "cardTransitions": 10
+    },
+    {
+      "t": 4917.100000023842,
+      "scrollLeft": 1008,
+      "hovered": null,
+      "runningTransitions": 115,
+      "cardTransitions": 115
+    },
+    {
+      "t": 4968.600000023842,
+      "scrollLeft": 1044,
+      "hovered": "thr_bulk_195_c0",
+      "runningTransitions": 117,
+      "cardTransitions": 117
+    },
+    {
+      "t": 5019.299999952316,
+      "scrollLeft": 1094,
+      "hovered": "thr_bulk_195_c0",
+      "runningTransitions": 117,
+      "cardTransitions": 117
+    },
+    {
+      "t": 5070.399999976158,
+      "scrollLeft": 1145,
+      "hovered": "thr_bulk_195_c0",
+      "runningTransitions": 116,
+      "cardTransitions": 116
+    },
+    {
+      "t": 5122.100000023842,
+      "scrollLeft": 1195,
+      "hovered": "thr_bulk_243_c0",
+      "runningTransitions": 117,
+      "cardTransitions": 117
+    },
+    {
+      "t": 5174.5,
+      "scrollLeft": 1260,
+      "hovered": "thr_bulk_243_c0",
+      "runningTransitions": 116,
+      "cardTransitions": 116
+    },
+    {
+      "t": 5226.699999928474,
+      "scrollLeft": 1289,
+      "hovered": "thr_bulk_243_c0",
+      "runningTransitions": 116,
+      "cardTransitions": 116
+    },
+    {
+      "t": 5278,
+      "scrollLeft": 1325,
+      "hovered": null,
+      "runningTransitions": 111,
+      "cardTransitions": 111
+    },
+    {
+      "t": 5329.5,
+      "scrollLeft": 1375,
+      "hovered": "thr_bulk_9_c0",
+      "runningTransitions": 117,
+      "cardTransitions": 117
+    },
+    {
+      "t": 5379.699999928474,
+      "scrollLeft": 1440,
+      "hovered": "thr_bulk_9_c0",
+      "runningTransitions": 116,
+      "cardTransitions": 116
+    },
+    {
+      "t": 5430.799999952316,
+      "scrollLeft": 1454,
+      "hovered": "thr_bulk_9_c0",
+      "runningTransitions": 114,
+      "cardTransitions": 114
+    },
+    {
+      "t": 5482.399999976158,
+      "scrollLeft": 1505,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 116,
+      "cardTransitions": 116
+    },
+    {
+      "t": 5533.100000023842,
+      "scrollLeft": 1555,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 115,
+      "cardTransitions": 115
+    },
+    {
+      "t": 5584.600000023842,
+      "scrollLeft": 1606,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 115,
+      "cardTransitions": 115
+    },
+    {
+      "t": 5634.699999928474,
+      "scrollLeft": 1649,
+      "hovered": null,
+      "runningTransitions": 105,
+      "cardTransitions": 105
+    },
+    {
+      "t": 5685.399999976158,
+      "scrollLeft": 1699,
+      "hovered": "thr_bulk_105_c0",
+      "runningTransitions": 117,
+      "cardTransitions": 117
+    },
+    {
+      "t": 5736.899999976158,
+      "scrollLeft": 1757,
+      "hovered": "thr_bulk_105_c0",
+      "runningTransitions": 115,
+      "cardTransitions": 115
+    },
+    {
+      "t": 5789.199999928474,
+      "scrollLeft": 1786,
+      "hovered": "thr_bulk_105_c0",
+      "runningTransitions": 114,
+      "cardTransitions": 114
+    },
+    {
+      "t": 5840.799999952316,
+      "scrollLeft": 1800,
+      "hovered": null,
+      "runningTransitions": 2,
+      "cardTransitions": 2
+    },
+    {
+      "t": 5892.899999976158,
+      "scrollLeft": 1800,
+      "hovered": null,
+      "runningTransitions": 2,
+      "cardTransitions": 2
+    },
+    {
+      "t": 5944.699999928474,
+      "scrollLeft": 1800,
+      "hovered": null,
+      "runningTransitions": 1,
+      "cardTransitions": 1
+    },
+    {
+      "t": 5996.600000023842,
+      "scrollLeft": 1800,
+      "hovered": null,
+      "runningTransitions": 1,
+      "cardTransitions": 1
+    },
+    {
+      "t": 6048.799999952316,
+      "scrollLeft": 1588,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 113,
+      "cardTransitions": 113
+    },
+    {
+      "t": 6106.899999976158,
+      "scrollLeft": 1588,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 247,
+      "cardTransitions": 113
+    },
+    {
+      "t": 6159.699999928474,
+      "scrollLeft": 1588,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 247,
+      "cardTransitions": 113
+    },
+    {
+      "t": 6215.199999928474,
+      "scrollLeft": 1588,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 246,
+      "cardTransitions": 112
+    },
+    {
+      "t": 6267.600000023842,
+      "scrollLeft": 1588,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 246,
+      "cardTransitions": 112
+    },
+    {
+      "t": 6319.600000023842,
+      "scrollLeft": 1588,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 246,
+      "cardTransitions": 112
+    },
+    {
+      "t": 6371.600000023842,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 113,
+      "cardTransitions": 112
+    },
+    {
+      "t": 6423.799999952316,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 113,
+      "cardTransitions": 112
+    },
+    {
+      "t": 6475.899999976158,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 113,
+      "cardTransitions": 112
+    },
+    {
+      "t": 6529.899999976158,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 113,
+      "cardTransitions": 112
+    },
+    {
+      "t": 6581.699999928474,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 112,
+      "cardTransitions": 112
+    },
+    {
+      "t": 6633.5,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 112,
+      "cardTransitions": 112
+    },
+    {
+      "t": 6684.399999976158,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 6736,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 6790.5,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 6843.100000023842,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 6895.5,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 6947.399999976158,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 6999.600000023842,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 7052.199999928474,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 7104,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 7155.399999976158,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 7207.799999952316,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 7260,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 7312.899999976158,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 7365.799999952316,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 7418.399999976158,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 7470.699999928474,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 7522.899999976158,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 7575.5,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 7628.100000023842,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 7680.199999928474,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 7732.799999952316,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 7785.199999928474,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 7837.899999976158,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    },
+    {
+      "t": 7890.5,
+      "scrollLeft": 1600,
+      "hovered": "thr_bulk_291_c0",
+      "runningTransitions": 0,
+      "cardTransitions": 0
+    }
+  ],
+  "hoverChanges": 18,
+  "hoverSequence": [
+    "thr_bulk_189_c0",
+    "thr_bulk_237_c0",
+    null,
+    "thr_bulk_3_c0",
+    "thr_bulk_285_c0",
+    null,
+    "thr_bulk_51_c0",
+    "thr_bulk_99_c0",
+    "thr_bulk_147_c0",
+    null,
+    "thr_bulk_195_c0",
+    "thr_bulk_243_c0",
+    null,
+    "thr_bulk_9_c0",
+    "thr_bulk_291_c0",
+    null,
+    "thr_bulk_105_c0",
+    null,
+    "thr_bulk_291_c0"
+  ],
+  "samplesWithCardTransitions": 56,
+  "maxCardTransitions": 117,
+  "maxRunningTransitions": 247,
+  "frameCount": 444
+}
