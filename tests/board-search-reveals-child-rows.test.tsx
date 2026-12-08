@@ -7,7 +7,7 @@
 // render-time reveal: the card opens the path to a matching child or
 // grandchild without ever writing the stored fold.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import { Board } from "../components/board";
 import { buildColumns, searchMatchedIds } from "../components/grouping";
@@ -44,11 +44,11 @@ const grandchild = thread({
 
 type BoardProps = Parameters<typeof Board>[0];
 
-function renderBoard(overrides: Partial<BoardProps> = {}) {
+function boardProps(overrides: Partial<BoardProps> = {}) {
   const nested = new Map<string, readonly PluginSidebarThread[]>([
     ["thr_parent", [childHit, childHitTwo, sibling]],
   ]);
-  const props = {
+  return {
     columns: buildColumns([parent], "status", context, new Map(), new Set(), NOW, {}),
     groupBy: "status" as const,
     activeThreadId: null,
@@ -65,7 +65,10 @@ function renderBoard(overrides: Partial<BoardProps> = {}) {
     menuActionsFor: () => [],
     ...overrides,
   } as unknown as BoardProps;
-  return render(<Board {...props} />);
+}
+
+function renderBoard(overrides: Partial<BoardProps> = {}) {
+  return render(<Board {...boardProps(overrides)} />);
 }
 
 /** The fold the family is stored with: the board must reveal past it. */
@@ -182,5 +185,73 @@ describe("search reveals the matching child's row", () => {
     expect(
       document.querySelector('[data-thread-card="thr_child_hit"]'),
     ).not.toBeNull();
+  });
+});
+
+describe("the fold toggle tells the truth while a search reveal holds", () => {
+  // The reveal opens a stored fold, and the header chevron still reads
+  // "Collapse subthreads". Routing the click to the STORED state wrote the
+  // opposite of the label (stored folded → write expanded), so the operator
+  // saw nothing move and cleared the query into a permanently unfolded
+  // family. The click must record what the label names.
+  function foldToggle(): HTMLElement {
+    const button = document.querySelector("[data-child-threads-toggle]");
+    if (!(button instanceof HTMLElement)) throw new Error("missing child-section toggle");
+    return button;
+  }
+
+  it("records the fold its label names, so clearing the query leaves the family folded (controlled)", () => {
+    const onFamilyCollapsedChange = vi.fn();
+    const view = render(
+      <Board
+        {...boardProps({
+          collapsedFamilyIds: COLLAPSED,
+          onFamilyCollapsedChange,
+          searchMatchIds: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
+        })}
+      />,
+    );
+    expect(row("thr_child_hit")).not.toBeNull();
+    expect(foldToggle().getAttribute("aria-label")).toBe("Collapse subthreads");
+
+    fireEvent.click(foldToggle());
+    // The write follows the label: this family stays folded.
+    expect(onFamilyCollapsedChange).toHaveBeenCalledTimes(1);
+    const [parentId, nextCollapsed] = onFamilyCollapsedChange.mock.calls[0];
+    expect(parentId).toBe("thr_parent");
+    expect(nextCollapsed).toBe(true);
+
+    // Apply the write the way the app does, then clear the query.
+    const stored = new Set(COLLAPSED);
+    if (nextCollapsed) stored.add("thr_parent");
+    else stored.delete("thr_parent");
+    view.rerender(<Board {...boardProps({ collapsedFamilyIds: stored })} />);
+    expect(row("thr_child_hit")).toBeNull();
+    expect(dotStrip()).not.toBeNull();
+  });
+
+  it("keeps the family folded after a reveal toggle on the uncontrolled path", () => {
+    const view = render(<Board {...boardProps()} />);
+    // Fold it by hand, then type a query that reveals the hit.
+    fireEvent.click(foldToggle());
+    expect(row("thr_child_hit")).toBeNull();
+    view.rerender(
+      <Board
+        {...boardProps({
+          searchMatchIds: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
+        })}
+      />,
+    );
+    expect(row("thr_child_hit")).not.toBeNull();
+    expect(foldToggle().getAttribute("aria-label")).toBe("Collapse subthreads");
+
+    // The click writes the fold the label names; the reveal still wins now.
+    fireEvent.click(foldToggle());
+    expect(row("thr_child_hit")).not.toBeNull();
+
+    // Clearing the query must land on the folded state, not an unfolded one.
+    view.rerender(<Board {...boardProps()} />);
+    expect(row("thr_child_hit")).toBeNull();
+    expect(dotStrip()).not.toBeNull();
   });
 });

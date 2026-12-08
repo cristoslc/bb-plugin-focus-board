@@ -4,5 +4,10 @@ export const UNRELEASED_ITEMS: readonly { text: string; children: string[]; grou
     "text": "**Searching surfaces the matching child inside its family card.** A hit on a child or grandchild opens the path to it even when the family was folded, and the fold comes back when you clear the box.",
     "children": [],
     "group": "The board"
+  },
+  {
+    "text": "**A family revealed by search no longer unfolds itself when you click its fold toggle.** The toggle recorded the opposite of its own label during a reveal, so clearing the query left the family open. It now records the fold the label names.",
+    "children": [],
+    "group": "The board"
   }
 ];

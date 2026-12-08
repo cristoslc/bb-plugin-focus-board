@@ -15,6 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+#### The board
+
+- **A family revealed by search no longer unfolds itself when you click its fold toggle.** The toggle recorded the opposite of its own label during a reveal, so clearing the query left the family open. It now records the fold the label names.
+
 ## [1.8.7] - 2026-12-07
 
 ### Added

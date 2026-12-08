@@ -1199,9 +1199,14 @@ export function ThreadCardImpl({
   const [localCollapsed, setLocalCollapsed] = useState(false);
   const storedCollapsed = isCollapsed ?? localCollapsed;
   const collapsed = storedCollapsed && !revealSearchRows;
+  // The click records the state the label names (`collapsed` is the EFFECTIVE
+  // state the chevron renders). Reading the stored fold here instead made the
+  // control lie during a reveal: a family stored folded rendered as expanded,
+  // its label said "Collapse", and the click wrote the opposite, so clearing
+  // the query left it permanently unfolded (reported in review, 2026-12-08).
   const toggleCollapsed = () => {
-    if (isCollapsed === undefined) setLocalCollapsed(!storedCollapsed);
-    else onCollapsedChange?.(!storedCollapsed);
+    if (isCollapsed === undefined) setLocalCollapsed(!collapsed);
+    else onCollapsedChange?.(!collapsed);
   };
   // The idle-children filter mirrors the fold's controlled/uncontrolled
   // split exactly: persisted by the app when supplied, local otherwise.
