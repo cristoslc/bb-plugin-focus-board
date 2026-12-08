@@ -1,0 +1,3026 @@
+{
+  "generatedAt": "2026-12-08T05:08:53.198Z",
+  "nominalFrameMs": 16.666666666666668,
+  "velocity": 900,
+  "restMs": 1600,
+  "idleMs": 900,
+  "cpuThrottle": 4,
+  "pointer": "center",
+  "stops": 10,
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)",
+  "ablations": {
+    "baseline": null
+  },
+  "runs": [
+    {
+      "case": "desktop",
+      "ablation": "baseline",
+      "drive": "wheel",
+      "query": "groupBy=parent&scale=300",
+      "viewport": {
+        "width": 1440,
+        "height": 900,
+        "deviceScaleFactor": 1
+      },
+      "geometry": {
+        "maxScroll": 10184,
+        "scrollWidth": 11624,
+        "clientWidth": 1440,
+        "lanes": 55,
+        "cards": 114,
+        "nodes": 2851,
+        "bands": 440,
+        "rulers": 2,
+        "minis": 114,
+        "runningAnimations": 0,
+        "pulsingElements": 0,
+        "lockedLane": "thr_bulk_57",
+        "lockedWidth": 224,
+        "rulerWidth": 216,
+        "miniWidth": 136,
+        "rect": {
+          "x": 0,
+          "y": 49,
+          "width": 1440,
+          "height": 851
+        }
+      },
+      "idle": {
+        "frames": 54,
+        "fps": 60,
+        "p50": 16.7,
+        "p95": 16.7,
+        "worst": {
+          "gap": 16.8,
+          "at": 2751.4,
+          "scrollLeft": 0
+        },
+        "dropped": 0,
+        "over33": 0,
+        "over50": 0
+      },
+      "stopTargets": [
+        0,
+        1132,
+        2263,
+        3395,
+        4526,
+        5658,
+        6789,
+        7921,
+        9052,
+        10184
+      ],
+      "travelPerStop": 1132,
+      "rulersPerStop": 5.24,
+      "stops": [
+        {
+          "index": 0,
+          "target": 0,
+          "reached": 0,
+          "direction": "right",
+          "gesture": {
+            "events": 0,
+            "sent": 0
+          },
+          "reflow": {
+            "before": {
+              "maxScroll": 10184,
+              "scrollWidth": 11624,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2851,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": "thr_bulk_57",
+              "lockedWidth": 224,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "during": {
+              "maxScroll": 10184,
+              "scrollWidth": 11624,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2851,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": "thr_bulk_57",
+              "lockedWidth": 224,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "after": {
+              "maxScroll": 10184,
+              "scrollWidth": 11624,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2851,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": "thr_bulk_57",
+              "lockedWidth": 224,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "scrollWidthDelta": 0,
+            "lockedWidthBefore": 224,
+            "lockedWidthAfter": 224
+          },
+          "moving": {
+            "frames": 0,
+            "fps": null,
+            "p50": null,
+            "p95": null,
+            "worst": null,
+            "dropped": 0,
+            "over33": 0,
+            "over50": 0,
+            "pointerEvents": {
+              "total": 0,
+              "move": 0,
+              "over": 0
+            },
+            "forcedLayoutReads": {
+              "rect": 0,
+              "offset": 0
+            },
+            "longTasks": {
+              "count": 0,
+              "totalMs": 0,
+              "worstMs": null
+            },
+            "layoutShifts": {
+              "count": 0,
+              "score": 0,
+              "unrequestedCount": 0,
+              "unrequestedScore": 0
+            },
+            "commits": 0,
+            "mutations": {
+              "total": 0,
+              "child": 0,
+              "attr": 0,
+              "text": 0
+            },
+            "scrollEvents": 0,
+            "lockChanges": 0,
+            "lockSequence": [],
+            "travelled": 0,
+            "frozenFrames": 0,
+            "motion": {
+              "count": 0,
+              "totalPx": 0,
+              "netPx": 0,
+              "firstAtMs": null,
+              "lastAtMs": null,
+              "biggest": null,
+              "events": []
+            }
+          },
+          "rest": {
+            "frames": 96,
+            "fps": 60,
+            "p50": 16.7,
+            "p95": 16.8,
+            "worst": {
+              "gap": 16.8,
+              "at": 3618,
+              "scrollLeft": 0
+            },
+            "dropped": 0,
+            "over33": 0,
+            "over50": 0,
+            "pointerEvents": {
+              "total": 0,
+              "move": 0,
+              "over": 0
+            },
+            "forcedLayoutReads": {
+              "rect": 4,
+              "offset": 0
+            },
+            "longTasks": {
+              "count": 0,
+              "totalMs": 0,
+              "worstMs": null
+            },
+            "layoutShifts": {
+              "count": 0,
+              "score": 0,
+              "unrequestedCount": 0,
+              "unrequestedScore": 0
+            },
+            "commits": 0,
+            "mutations": {
+              "total": 0,
+              "child": 0,
+              "attr": 0,
+              "text": 0
+            },
+            "scrollEvents": 0,
+            "lockChanges": 0,
+            "lockSequence": [
+              "thr_bulk_57"
+            ],
+            "travelled": 0,
+            "frozenFrames": 95,
+            "motion": {
+              "count": 0,
+              "totalPx": 0,
+              "netPx": 0,
+              "firstAtMs": null,
+              "lastAtMs": null,
+              "biggest": null,
+              "events": []
+            }
+          },
+          "metrics": {
+            "taskMs": 30.2,
+            "scriptMs": 6.6,
+            "layoutMs": 0,
+            "styleMs": 0,
+            "layoutCount": 0,
+            "styleCount": 0,
+            "nodes": 0
+          }
+        },
+        {
+          "index": 1,
+          "target": 1132,
+          "reached": 960,
+          "direction": "right",
+          "gesture": {
+            "events": 158,
+            "sent": 1132
+          },
+          "reflow": {
+            "before": {
+              "maxScroll": 10184,
+              "scrollWidth": 11624,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2851,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": "thr_bulk_57",
+              "lockedWidth": 224,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "during": {
+              "maxScroll": 10184,
+              "scrollWidth": 11624,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2849,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": null,
+              "lockedWidth": null,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "after": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2851,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": "thr_bulk_285",
+              "lockedWidth": 224,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "scrollWidthDelta": -324,
+            "lockedWidthBefore": 224,
+            "lockedWidthAfter": 224
+          },
+          "moving": {
+            "frames": 68,
+            "fps": 53.6,
+            "p50": 16.7,
+            "p95": 16.7,
+            "worst": {
+              "gap": 150,
+              "at": 5334.5,
+              "scrollLeft": 22
+            },
+            "dropped": 8,
+            "over33": 1,
+            "over50": 1,
+            "pointerEvents": {
+              "total": 12,
+              "move": 0,
+              "over": 12
+            },
+            "forcedLayoutReads": {
+              "rect": 0,
+              "offset": 0
+            },
+            "longTasks": {
+              "count": 1,
+              "totalMs": 144,
+              "worstMs": 144
+            },
+            "layoutShifts": {
+              "count": 1,
+              "score": 0,
+              "unrequestedCount": 1,
+              "unrequestedScore": 0
+            },
+            "commits": 1,
+            "mutations": {
+              "total": 0,
+              "child": 0,
+              "attr": 0,
+              "text": 0
+            },
+            "scrollEvents": 64,
+            "lockChanges": 1,
+            "lockSequence": [
+              "thr_bulk_57",
+              null
+            ],
+            "travelled": 1123,
+            "frozenFrames": 3,
+            "motion": {
+              "count": 53,
+              "totalPx": 1046,
+              "netPx": 1046,
+              "firstAtMs": 43.1,
+              "lastAtMs": 1259.7,
+              "biggest": {
+                "t": 5351.3,
+                "atMs": 209.9,
+                "delta": 151,
+                "scrollLeft": 173
+              },
+              "events": [
+                {
+                  "t": 5184.5,
+                  "atMs": 43.1,
+                  "delta": 15,
+                  "scrollLeft": 22
+                },
+                {
+                  "t": 5351.3,
+                  "atMs": 209.9,
+                  "delta": 151,
+                  "scrollLeft": 173
+                },
+                {
+                  "t": 5384.5,
+                  "atMs": 243.1,
+                  "delta": 14,
+                  "scrollLeft": 194
+                },
+                {
+                  "t": 5401.2,
+                  "atMs": 259.8,
+                  "delta": 22,
+                  "scrollLeft": 216
+                },
+                {
+                  "t": 5417.8,
+                  "atMs": 276.4,
+                  "delta": 14,
+                  "scrollLeft": 230
+                },
+                {
+                  "t": 5434.6,
+                  "atMs": 293.2,
+                  "delta": 22,
+                  "scrollLeft": 252
+                },
+                {
+                  "t": 5467.9,
+                  "atMs": 326.5,
+                  "delta": 15,
+                  "scrollLeft": 274
+                },
+                {
+                  "t": 5484.6,
+                  "atMs": 343.2,
+                  "delta": 21,
+                  "scrollLeft": 295
+                },
+                {
+                  "t": 5517.9,
+                  "atMs": 376.5,
+                  "delta": 15,
+                  "scrollLeft": 317
+                },
+                {
+                  "t": 5534.6,
+                  "atMs": 393.2,
+                  "delta": 21,
+                  "scrollLeft": 338
+                },
+                {
+                  "t": 5551.2,
+                  "atMs": 409.8,
+                  "delta": 15,
+                  "scrollLeft": 353
+                },
+                {
+                  "t": 5567.9,
+                  "atMs": 426.5,
+                  "delta": 14,
+                  "scrollLeft": 367
+                }
+              ]
+            }
+          },
+          "rest": {
+            "frames": 85,
+            "fps": 53.1,
+            "p50": 16.7,
+            "p95": 16.8,
+            "worst": {
+              "gap": 166.8,
+              "at": 6867.9,
+              "scrollLeft": 948
+            },
+            "dropped": 11,
+            "over33": 3,
+            "over50": 1,
+            "pointerEvents": {
+              "total": 1,
+              "move": 0,
+              "over": 1
+            },
+            "forcedLayoutReads": {
+              "rect": 233,
+              "offset": 0
+            },
+            "longTasks": {
+              "count": 1,
+              "totalMs": 171,
+              "worstMs": 171
+            },
+            "layoutShifts": {
+              "count": 6,
+              "score": 0.0162,
+              "unrequestedCount": 6,
+              "unrequestedScore": 0.0162
+            },
+            "commits": 1,
+            "mutations": {
+              "total": 0,
+              "child": 0,
+              "attr": 0,
+              "text": 0
+            },
+            "scrollEvents": 4,
+            "lockChanges": 0,
+            "lockSequence": [
+              "thr_bulk_285"
+            ],
+            "travelled": -170,
+            "frozenFrames": 81,
+            "motion": {
+              "count": 2,
+              "totalPx": 196,
+              "netPx": -172,
+              "firstAtMs": 244.6,
+              "lastAtMs": 611.2,
+              "biggest": {
+                "t": 6651.2,
+                "atMs": 244.6,
+                "delta": -184,
+                "scrollLeft": 948
+              },
+              "events": [
+                {
+                  "t": 6651.2,
+                  "atMs": 244.6,
+                  "delta": -184,
+                  "scrollLeft": 948
+                },
+                {
+                  "t": 7017.8,
+                  "atMs": 611.2,
+                  "delta": 12,
+                  "scrollLeft": 960
+                }
+              ]
+            }
+          },
+          "metrics": {
+            "taskMs": 885.2,
+            "scriptMs": 376.6,
+            "layoutMs": 25.4,
+            "styleMs": 44.2,
+            "layoutCount": 35,
+            "styleCount": 37,
+            "nodes": 4
+          }
+        },
+        {
+          "index": 2,
+          "target": 2263,
+          "reached": 2080,
+          "direction": "right",
+          "gesture": {
+            "events": 181,
+            "sent": 1303
+          },
+          "reflow": {
+            "before": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2851,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": "thr_bulk_285",
+              "lockedWidth": 224,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "during": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2849,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": null,
+              "lockedWidth": null,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "after": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2851,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": "thr_bulk_291",
+              "lockedWidth": 224,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "scrollWidthDelta": 0,
+            "lockedWidthBefore": 224,
+            "lockedWidthAfter": 224
+          },
+          "moving": {
+            "frames": 79,
+            "fps": 54.4,
+            "p50": 16.7,
+            "p95": 16.8,
+            "worst": {
+              "gap": 133.3,
+              "at": 8201.1,
+              "scrollLeft": 982
+            },
+            "dropped": 8,
+            "over33": 2,
+            "over50": 1,
+            "pointerEvents": {
+              "total": 14,
+              "move": 0,
+              "over": 14
+            },
+            "forcedLayoutReads": {
+              "rect": 0,
+              "offset": 0
+            },
+            "longTasks": {
+              "count": 1,
+              "totalMs": 137,
+              "worstMs": 137
+            },
+            "layoutShifts": {
+              "count": 1,
+              "score": 0,
+              "unrequestedCount": 1,
+              "unrequestedScore": 0
+            },
+            "commits": 1,
+            "mutations": {
+              "total": 0,
+              "child": 0,
+              "attr": 0,
+              "text": 0
+            },
+            "scrollEvents": 75,
+            "lockChanges": 1,
+            "lockSequence": [
+              "thr_bulk_285",
+              null
+            ],
+            "travelled": 1289,
+            "frozenFrames": 3,
+            "motion": {
+              "count": 65,
+              "totalPx": 1219,
+              "netPx": 1219,
+              "firstAtMs": 48.4,
+              "lastAtMs": 1448.3,
+              "biggest": {
+                "t": 8234.5,
+                "atMs": 215.1,
+                "delta": 144,
+                "scrollLeft": 1126
+              },
+              "events": [
+                {
+                  "t": 8067.8,
+                  "atMs": 48.4,
+                  "delta": 15,
+                  "scrollLeft": 982
+                },
+                {
+                  "t": 8234.5,
+                  "atMs": 215.1,
+                  "delta": 144,
+                  "scrollLeft": 1126
+                },
+                {
+                  "t": 8251.1,
+                  "atMs": 231.7,
+                  "delta": 21,
+                  "scrollLeft": 1147
+                },
+                {
+                  "t": 8267.7,
+                  "atMs": 248.3,
+                  "delta": 15,
+                  "scrollLeft": 1162
+                },
+                {
+                  "t": 8284.5,
+                  "atMs": 265.1,
+                  "delta": 21,
+                  "scrollLeft": 1183
+                },
+                {
+                  "t": 8301.1,
+                  "atMs": 281.7,
+                  "delta": 15,
+                  "scrollLeft": 1198
+                },
+                {
+                  "t": 8317.8,
+                  "atMs": 298.4,
+                  "delta": 14,
+                  "scrollLeft": 1212
+                },
+                {
+                  "t": 8334.4,
+                  "atMs": 315,
+                  "delta": 14,
+                  "scrollLeft": 1226
+                },
+                {
+                  "t": 8351.1,
+                  "atMs": 331.7,
+                  "delta": 15,
+                  "scrollLeft": 1241
+                },
+                {
+                  "t": 8367.8,
+                  "atMs": 348.4,
+                  "delta": 14,
+                  "scrollLeft": 1255
+                },
+                {
+                  "t": 8384.5,
+                  "atMs": 365.1,
+                  "delta": 22,
+                  "scrollLeft": 1277
+                },
+                {
+                  "t": 8417.8,
+                  "atMs": 398.4,
+                  "delta": 14,
+                  "scrollLeft": 1298
+                }
+              ]
+            }
+          },
+          "rest": {
+            "frames": 88,
+            "fps": 54.9,
+            "p50": 16.7,
+            "p95": 16.8,
+            "worst": {
+              "gap": 150,
+              "at": 9917.7,
+              "scrollLeft": 2068
+            },
+            "dropped": 8,
+            "over33": 1,
+            "over50": 1,
+            "pointerEvents": {
+              "total": 1,
+              "move": 0,
+              "over": 1
+            },
+            "forcedLayoutReads": {
+              "rect": 233,
+              "offset": 0
+            },
+            "longTasks": {
+              "count": 1,
+              "totalMs": 153,
+              "worstMs": 153
+            },
+            "layoutShifts": {
+              "count": 1,
+              "score": 0.0133,
+              "unrequestedCount": 1,
+              "unrequestedScore": 0.0133
+            },
+            "commits": 1,
+            "mutations": {
+              "total": 0,
+              "child": 0,
+              "attr": 0,
+              "text": 0
+            },
+            "scrollEvents": 4,
+            "lockChanges": 0,
+            "lockSequence": [
+              "thr_bulk_291"
+            ],
+            "travelled": -176,
+            "frozenFrames": 84,
+            "motion": {
+              "count": 2,
+              "totalPx": 207,
+              "netPx": -183,
+              "firstAtMs": 246,
+              "lastAtMs": 595.9,
+              "biggest": {
+                "t": 9717.8,
+                "atMs": 246,
+                "delta": -195,
+                "scrollLeft": 2068
+              },
+              "events": [
+                {
+                  "t": 9717.8,
+                  "atMs": 246,
+                  "delta": -195,
+                  "scrollLeft": 2068
+                },
+                {
+                  "t": 10067.7,
+                  "atMs": 595.9,
+                  "delta": 12,
+                  "scrollLeft": 2080
+                }
+              ]
+            }
+          },
+          "metrics": {
+            "taskMs": 677,
+            "scriptMs": 355.4,
+            "layoutMs": 4.1,
+            "styleMs": 16.3,
+            "layoutCount": 19,
+            "styleCount": 31,
+            "nodes": -4
+          }
+        },
+        {
+          "index": 3,
+          "target": 3395,
+          "reached": 3200,
+          "direction": "right",
+          "gesture": {
+            "events": 183,
+            "sent": 1315
+          },
+          "reflow": {
+            "before": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2851,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": "thr_bulk_291",
+              "lockedWidth": 224,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "during": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2849,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": null,
+              "lockedWidth": null,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "after": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2851,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": "thr_bulk_63",
+              "lockedWidth": 224,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "scrollWidthDelta": 0,
+            "lockedWidthBefore": 224,
+            "lockedWidthAfter": 224
+          },
+          "moving": {
+            "frames": 81,
+            "fps": 55.2,
+            "p50": 16.7,
+            "p95": 16.7,
+            "worst": {
+              "gap": 133.3,
+              "at": 11267.6,
+              "scrollLeft": 2102
+            },
+            "dropped": 7,
+            "over33": 1,
+            "over50": 1,
+            "pointerEvents": {
+              "total": 14,
+              "move": 0,
+              "over": 14
+            },
+            "forcedLayoutReads": {
+              "rect": 0,
+              "offset": 0
+            },
+            "longTasks": {
+              "count": 1,
+              "totalMs": 136,
+              "worstMs": 136
+            },
+            "layoutShifts": {
+              "count": 1,
+              "score": 0,
+              "unrequestedCount": 1,
+              "unrequestedScore": 0
+            },
+            "commits": 1,
+            "mutations": {
+              "total": 0,
+              "child": 0,
+              "attr": 0,
+              "text": 0
+            },
+            "scrollEvents": 76,
+            "lockChanges": 1,
+            "lockSequence": [
+              "thr_bulk_291",
+              null
+            ],
+            "travelled": 1296,
+            "frozenFrames": 3,
+            "motion": {
+              "count": 64,
+              "totalPx": 1205,
+              "netPx": 1205,
+              "firstAtMs": 46.9,
+              "lastAtMs": 1463.6,
+              "biggest": {
+                "t": 11300.9,
+                "atMs": 213.5,
+                "delta": 130,
+                "scrollLeft": 2253
+              },
+              "events": [
+                {
+                  "t": 11134.3,
+                  "atMs": 46.9,
+                  "delta": 15,
+                  "scrollLeft": 2102
+                },
+                {
+                  "t": 11284.3,
+                  "atMs": 196.9,
+                  "delta": 21,
+                  "scrollLeft": 2123
+                },
+                {
+                  "t": 11300.9,
+                  "atMs": 213.5,
+                  "delta": 130,
+                  "scrollLeft": 2253
+                },
+                {
+                  "t": 11317.6,
+                  "atMs": 230.2,
+                  "delta": 14,
+                  "scrollLeft": 2267
+                },
+                {
+                  "t": 11334.3,
+                  "atMs": 246.9,
+                  "delta": 22,
+                  "scrollLeft": 2289
+                },
+                {
+                  "t": 11367.6,
+                  "atMs": 280.2,
+                  "delta": 14,
+                  "scrollLeft": 2310
+                },
+                {
+                  "t": 11384.3,
+                  "atMs": 296.9,
+                  "delta": 22,
+                  "scrollLeft": 2332
+                },
+                {
+                  "t": 11417.6,
+                  "atMs": 330.2,
+                  "delta": 22,
+                  "scrollLeft": 2361
+                },
+                {
+                  "t": 11434.3,
+                  "atMs": 346.9,
+                  "delta": 14,
+                  "scrollLeft": 2375
+                },
+                {
+                  "t": 11451,
+                  "atMs": 363.6,
+                  "delta": 15,
+                  "scrollLeft": 2390
+                },
+                {
+                  "t": 11467.7,
+                  "atMs": 380.3,
+                  "delta": 21,
+                  "scrollLeft": 2411
+                },
+                {
+                  "t": 11500.9,
+                  "atMs": 413.5,
+                  "delta": 15,
+                  "scrollLeft": 2433
+                }
+              ]
+            }
+          },
+          "rest": {
+            "frames": 88,
+            "fps": 55,
+            "p50": 16.7,
+            "p95": 16.8,
+            "worst": {
+              "gap": 149.9,
+              "at": 12984.2,
+              "scrollLeft": 3188
+            },
+            "dropped": 8,
+            "over33": 1,
+            "over50": 1,
+            "pointerEvents": {
+              "total": 1,
+              "move": 0,
+              "over": 1
+            },
+            "forcedLayoutReads": {
+              "rect": 233,
+              "offset": 0
+            },
+            "longTasks": {
+              "count": 1,
+              "totalMs": 153,
+              "worstMs": 153
+            },
+            "layoutShifts": {
+              "count": 1,
+              "score": 0.0133,
+              "unrequestedCount": 1,
+              "unrequestedScore": 0.0133
+            },
+            "commits": 1,
+            "mutations": {
+              "total": 0,
+              "child": 0,
+              "attr": 0,
+              "text": 0
+            },
+            "scrollEvents": 4,
+            "lockChanges": 0,
+            "lockSequence": [
+              "thr_bulk_63"
+            ],
+            "travelled": -195,
+            "frozenFrames": 85,
+            "motion": {
+              "count": 2,
+              "totalPx": 219,
+              "netPx": -195,
+              "firstAtMs": 231.2,
+              "lastAtMs": 581.2,
+              "biggest": {
+                "t": 12784.2,
+                "atMs": 231.2,
+                "delta": -207,
+                "scrollLeft": 3188
+              },
+              "events": [
+                {
+                  "t": 12784.2,
+                  "atMs": 231.2,
+                  "delta": -207,
+                  "scrollLeft": 3188
+                },
+                {
+                  "t": 13134.2,
+                  "atMs": 581.2,
+                  "delta": 12,
+                  "scrollLeft": 3200
+                }
+              ]
+            }
+          },
+          "metrics": {
+            "taskMs": 652.2,
+            "scriptMs": 348.8,
+            "layoutMs": 3.2,
+            "styleMs": 17.3,
+            "layoutCount": 19,
+            "styleCount": 32,
+            "nodes": 4
+          }
+        },
+        {
+          "index": 4,
+          "target": 4526,
+          "reached": 4480,
+          "direction": "right",
+          "gesture": {
+            "events": 185,
+            "sent": 1326
+          },
+          "reflow": {
+            "before": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2851,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": "thr_bulk_63",
+              "lockedWidth": 224,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "during": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2849,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": null,
+              "lockedWidth": null,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "after": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2851,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": "thr_bulk_213",
+              "lockedWidth": 224,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "scrollWidthDelta": 0,
+            "lockedWidthBefore": 224,
+            "lockedWidthAfter": 224
+          },
+          "moving": {
+            "frames": 82,
+            "fps": 55.2,
+            "p50": 16.7,
+            "p95": 16.7,
+            "worst": {
+              "gap": 133.4,
+              "at": 14350.9,
+              "scrollLeft": 3229
+            },
+            "dropped": 7,
+            "over33": 1,
+            "over50": 1,
+            "pointerEvents": {
+              "total": 16,
+              "move": 0,
+              "over": 16
+            },
+            "forcedLayoutReads": {
+              "rect": 0,
+              "offset": 0
+            },
+            "longTasks": {
+              "count": 1,
+              "totalMs": 132,
+              "worstMs": 132
+            },
+            "layoutShifts": {
+              "count": 1,
+              "score": 0,
+              "unrequestedCount": 1,
+              "unrequestedScore": 0
+            },
+            "commits": 1,
+            "mutations": {
+              "total": 0,
+              "child": 0,
+              "attr": 0,
+              "text": 0
+            },
+            "scrollEvents": 77,
+            "lockChanges": 1,
+            "lockSequence": [
+              "thr_bulk_63",
+              null
+            ],
+            "travelled": 1303,
+            "frozenFrames": 4,
+            "motion": {
+              "count": 67,
+              "totalPx": 1233,
+              "netPx": 1233,
+              "firstAtMs": 34.6,
+              "lastAtMs": 1467.9,
+              "biggest": {
+                "t": 14384.2,
+                "atMs": 217.9,
+                "delta": 130,
+                "scrollLeft": 3380
+              },
+              "events": [
+                {
+                  "t": 14200.9,
+                  "atMs": 34.6,
+                  "delta": 14,
+                  "scrollLeft": 3214
+                },
+                {
+                  "t": 14217.5,
+                  "atMs": 51.2,
+                  "delta": 15,
+                  "scrollLeft": 3229
+                },
+                {
+                  "t": 14367.5,
+                  "atMs": 201.2,
+                  "delta": 21,
+                  "scrollLeft": 3250
+                },
+                {
+                  "t": 14384.2,
+                  "atMs": 217.9,
+                  "delta": 130,
+                  "scrollLeft": 3380
+                },
+                {
+                  "t": 14400.8,
+                  "atMs": 234.5,
+                  "delta": 14,
+                  "scrollLeft": 3394
+                },
+                {
+                  "t": 14417.5,
+                  "atMs": 251.2,
+                  "delta": 15,
+                  "scrollLeft": 3409
+                },
+                {
+                  "t": 14434.2,
+                  "atMs": 267.9,
+                  "delta": 14,
+                  "scrollLeft": 3423
+                },
+                {
+                  "t": 14450.9,
+                  "atMs": 284.6,
+                  "delta": 22,
+                  "scrollLeft": 3445
+                },
+                {
+                  "t": 14484.2,
+                  "atMs": 317.9,
+                  "delta": 14,
+                  "scrollLeft": 3466
+                },
+                {
+                  "t": 14500.9,
+                  "atMs": 334.6,
+                  "delta": 22,
+                  "scrollLeft": 3488
+                },
+                {
+                  "t": 14534.2,
+                  "atMs": 367.9,
+                  "delta": 15,
+                  "scrollLeft": 3510
+                },
+                {
+                  "t": 14550.9,
+                  "atMs": 384.6,
+                  "delta": 21,
+                  "scrollLeft": 3531
+                }
+              ]
+            }
+          },
+          "rest": {
+            "frames": 85,
+            "fps": 53.1,
+            "p50": 16.7,
+            "p95": 16.8,
+            "worst": {
+              "gap": 183.4,
+              "at": 16100.8,
+              "scrollLeft": 4468
+            },
+            "dropped": 11,
+            "over33": 2,
+            "over50": 1,
+            "pointerEvents": {
+              "total": 2,
+              "move": 0,
+              "over": 2
+            },
+            "forcedLayoutReads": {
+              "rect": 233,
+              "offset": 0
+            },
+            "longTasks": {
+              "count": 1,
+              "totalMs": 154,
+              "worstMs": 154
+            },
+            "layoutShifts": {
+              "count": 1,
+              "score": 0.0133,
+              "unrequestedCount": 1,
+              "unrequestedScore": 0.0133
+            },
+            "commits": 1,
+            "mutations": {
+              "total": 0,
+              "child": 0,
+              "attr": 0,
+              "text": 0
+            },
+            "scrollEvents": 4,
+            "lockChanges": 0,
+            "lockSequence": [
+              "thr_bulk_213"
+            ],
+            "travelled": -38,
+            "frozenFrames": 81,
+            "motion": {
+              "count": 3,
+              "totalPx": 78,
+              "netPx": -38,
+              "firstAtMs": 19.4,
+              "lastAtMs": 586,
+              "biggest": {
+                "t": 15867.4,
+                "atMs": 219.3,
+                "delta": -58,
+                "scrollLeft": 4468
+              },
+              "events": [
+                {
+                  "t": 15667.5,
+                  "atMs": 19.4,
+                  "delta": 8,
+                  "scrollLeft": 4526
+                },
+                {
+                  "t": 15867.4,
+                  "atMs": 219.3,
+                  "delta": -58,
+                  "scrollLeft": 4468
+                },
+                {
+                  "t": 16234.1,
+                  "atMs": 586,
+                  "delta": 12,
+                  "scrollLeft": 4480
+                }
+              ]
+            }
+          },
+          "metrics": {
+            "taskMs": 707.8,
+            "scriptMs": 348.3,
+            "layoutMs": 5.8,
+            "styleMs": 16.4,
+            "layoutCount": 21,
+            "styleCount": 33,
+            "nodes": -4
+          }
+        },
+        {
+          "index": 5,
+          "target": 5658,
+          "reached": 5600,
+          "direction": "right",
+          "gesture": {
+            "events": 164,
+            "sent": 1178
+          },
+          "reflow": {
+            "before": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2851,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": "thr_bulk_213",
+              "lockedWidth": 224,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "during": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2849,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": null,
+              "lockedWidth": null,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "after": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2851,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": "thr_bulk_267",
+              "lockedWidth": 224,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "scrollWidthDelta": 0,
+            "lockedWidthBefore": 224,
+            "lockedWidthAfter": 224
+          },
+          "moving": {
+            "frames": 71,
+            "fps": 53.8,
+            "p50": 16.7,
+            "p95": 16.7,
+            "worst": {
+              "gap": 150,
+              "at": 17450.7,
+              "scrollLeft": 4494
+            },
+            "dropped": 8,
+            "over33": 1,
+            "over50": 1,
+            "pointerEvents": {
+              "total": 12,
+              "move": 0,
+              "over": 12
+            },
+            "forcedLayoutReads": {
+              "rect": 0,
+              "offset": 0
+            },
+            "longTasks": {
+              "count": 1,
+              "totalMs": 143,
+              "worstMs": 143
+            },
+            "layoutShifts": {
+              "count": 1,
+              "score": 0,
+              "unrequestedCount": 1,
+              "unrequestedScore": 0
+            },
+            "commits": 1,
+            "mutations": {
+              "total": 0,
+              "child": 0,
+              "attr": 0,
+              "text": 0
+            },
+            "scrollEvents": 67,
+            "lockChanges": 1,
+            "lockSequence": [
+              "thr_bulk_213",
+              null
+            ],
+            "travelled": 1159,
+            "frozenFrames": 3,
+            "motion": {
+              "count": 56,
+              "totalPx": 1082,
+              "netPx": 1082,
+              "firstAtMs": 202.8,
+              "lastAtMs": 1302.8,
+              "biggest": {
+                "t": 17467.4,
+                "atMs": 202.8,
+                "delta": 152,
+                "scrollLeft": 4646
+              },
+              "events": [
+                {
+                  "t": 17467.4,
+                  "atMs": 202.8,
+                  "delta": 152,
+                  "scrollLeft": 4646
+                },
+                {
+                  "t": 17484,
+                  "atMs": 219.4,
+                  "delta": 14,
+                  "scrollLeft": 4660
+                },
+                {
+                  "t": 17500.7,
+                  "atMs": 236.1,
+                  "delta": 14,
+                  "scrollLeft": 4674
+                },
+                {
+                  "t": 17517.4,
+                  "atMs": 252.8,
+                  "delta": 22,
+                  "scrollLeft": 4696
+                },
+                {
+                  "t": 17550.7,
+                  "atMs": 286.1,
+                  "delta": 15,
+                  "scrollLeft": 4718
+                },
+                {
+                  "t": 17567.4,
+                  "atMs": 302.8,
+                  "delta": 21,
+                  "scrollLeft": 4739
+                },
+                {
+                  "t": 17600.8,
+                  "atMs": 336.2,
+                  "delta": 15,
+                  "scrollLeft": 4761
+                },
+                {
+                  "t": 17617.4,
+                  "atMs": 352.8,
+                  "delta": 21,
+                  "scrollLeft": 4782
+                },
+                {
+                  "t": 17634.1,
+                  "atMs": 369.5,
+                  "delta": 15,
+                  "scrollLeft": 4797
+                },
+                {
+                  "t": 17650.8,
+                  "atMs": 386.2,
+                  "delta": 14,
+                  "scrollLeft": 4811
+                },
+                {
+                  "t": 17667.4,
+                  "atMs": 402.8,
+                  "delta": 15,
+                  "scrollLeft": 4826
+                },
+                {
+                  "t": 17684,
+                  "atMs": 419.4,
+                  "delta": 21,
+                  "scrollLeft": 4847
+                }
+              ]
+            }
+          },
+          "rest": {
+            "frames": 86,
+            "fps": 53.7,
+            "p50": 16.7,
+            "p95": 16.7,
+            "worst": {
+              "gap": 183.3,
+              "at": 19034,
+              "scrollLeft": 5588
+            },
+            "dropped": 10,
+            "over33": 1,
+            "over50": 1,
+            "pointerEvents": {
+              "total": 2,
+              "move": 0,
+              "over": 2
+            },
+            "forcedLayoutReads": {
+              "rect": 233,
+              "offset": 0
+            },
+            "longTasks": {
+              "count": 1,
+              "totalMs": 153,
+              "worstMs": 153
+            },
+            "layoutShifts": {
+              "count": 1,
+              "score": 0.0133,
+              "unrequestedCount": 1,
+              "unrequestedScore": 0.0133
+            },
+            "commits": 1,
+            "mutations": {
+              "total": 0,
+              "child": 0,
+              "attr": 0,
+              "text": 0
+            },
+            "scrollEvents": 4,
+            "lockChanges": 0,
+            "lockSequence": [
+              "thr_bulk_267"
+            ],
+            "travelled": -46,
+            "frozenFrames": 82,
+            "motion": {
+              "count": 3,
+              "totalPx": 94,
+              "netPx": -46,
+              "firstAtMs": 23.2,
+              "lastAtMs": 589.9,
+              "biggest": {
+                "t": 18800.7,
+                "atMs": 223.2,
+                "delta": -70,
+                "scrollLeft": 5588
+              },
+              "events": [
+                {
+                  "t": 18600.7,
+                  "atMs": 23.2,
+                  "delta": 12,
+                  "scrollLeft": 5658
+                },
+                {
+                  "t": 18800.7,
+                  "atMs": 223.2,
+                  "delta": -70,
+                  "scrollLeft": 5588
+                },
+                {
+                  "t": 19167.4,
+                  "atMs": 589.9,
+                  "delta": 12,
+                  "scrollLeft": 5600
+                }
+              ]
+            }
+          },
+          "metrics": {
+            "taskMs": 687.5,
+            "scriptMs": 362.6,
+            "layoutMs": 5.1,
+            "styleMs": 16.1,
+            "layoutCount": 19,
+            "styleCount": 32,
+            "nodes": 4
+          }
+        },
+        {
+          "index": 6,
+          "target": 6789,
+          "reached": 6720,
+          "direction": "right",
+          "gesture": {
+            "events": 166,
+            "sent": 1189
+          },
+          "reflow": {
+            "before": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2851,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": "thr_bulk_267",
+              "lockedWidth": 224,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "during": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2849,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": null,
+              "lockedWidth": null,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "after": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2851,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": "thr_bulk_39",
+              "lockedWidth": 224,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "scrollWidthDelta": 0,
+            "lockedWidthBefore": 224,
+            "lockedWidthAfter": 224
+          },
+          "moving": {
+            "frames": 72,
+            "fps": 53.9,
+            "p50": 16.7,
+            "p95": 16.8,
+            "worst": {
+              "gap": 133.3,
+              "at": 20367.3,
+              "scrollLeft": 5614
+            },
+            "dropped": 8,
+            "over33": 2,
+            "over50": 1,
+            "pointerEvents": {
+              "total": 11,
+              "move": 0,
+              "over": 11
+            },
+            "forcedLayoutReads": {
+              "rect": 0,
+              "offset": 0
+            },
+            "longTasks": {
+              "count": 1,
+              "totalMs": 137,
+              "worstMs": 137
+            },
+            "layoutShifts": {
+              "count": 1,
+              "score": 0,
+              "unrequestedCount": 1,
+              "unrequestedScore": 0
+            },
+            "commits": 1,
+            "mutations": {
+              "total": 0,
+              "child": 0,
+              "attr": 0,
+              "text": 0
+            },
+            "scrollEvents": 68,
+            "lockChanges": 1,
+            "lockSequence": [
+              "thr_bulk_267",
+              null
+            ],
+            "travelled": 1174,
+            "frozenFrames": 2,
+            "motion": {
+              "count": 60,
+              "totalPx": 1111,
+              "netPx": 1111,
+              "firstAtMs": 206.9,
+              "lastAtMs": 1323.6,
+              "biggest": {
+                "t": 20400.6,
+                "atMs": 206.9,
+                "delta": 152,
+                "scrollLeft": 5766
+              },
+              "events": [
+                {
+                  "t": 20400.6,
+                  "atMs": 206.9,
+                  "delta": 152,
+                  "scrollLeft": 5766
+                },
+                {
+                  "t": 20417.3,
+                  "atMs": 223.6,
+                  "delta": 21,
+                  "scrollLeft": 5787
+                },
+                {
+                  "t": 20433.9,
+                  "atMs": 240.2,
+                  "delta": 15,
+                  "scrollLeft": 5802
+                },
+                {
+                  "t": 20450.6,
+                  "atMs": 256.9,
+                  "delta": 14,
+                  "scrollLeft": 5816
+                },
+                {
+                  "t": 20467.3,
+                  "atMs": 273.6,
+                  "delta": 14,
+                  "scrollLeft": 5830
+                },
+                {
+                  "t": 20483.9,
+                  "atMs": 290.2,
+                  "delta": 15,
+                  "scrollLeft": 5845
+                },
+                {
+                  "t": 20500.6,
+                  "atMs": 306.9,
+                  "delta": 14,
+                  "scrollLeft": 5859
+                },
+                {
+                  "t": 20517.3,
+                  "atMs": 323.6,
+                  "delta": 15,
+                  "scrollLeft": 5874
+                },
+                {
+                  "t": 20533.9,
+                  "atMs": 340.2,
+                  "delta": 21,
+                  "scrollLeft": 5895
+                },
+                {
+                  "t": 20567.2,
+                  "atMs": 373.5,
+                  "delta": 15,
+                  "scrollLeft": 5917
+                },
+                {
+                  "t": 20583.9,
+                  "atMs": 390.2,
+                  "delta": 21,
+                  "scrollLeft": 5938
+                },
+                {
+                  "t": 20600.6,
+                  "atMs": 406.9,
+                  "delta": 8,
+                  "scrollLeft": 5946
+                }
+              ]
+            }
+          },
+          "rest": {
+            "frames": 88,
+            "fps": 54.9,
+            "p50": 16.7,
+            "p95": 16.8,
+            "worst": {
+              "gap": 133.4,
+              "at": 21933.9,
+              "scrollLeft": 6708
+            },
+            "dropped": 8,
+            "over33": 2,
+            "over50": 1,
+            "pointerEvents": {
+              "total": 3,
+              "move": 0,
+              "over": 3
+            },
+            "forcedLayoutReads": {
+              "rect": 233,
+              "offset": 0
+            },
+            "longTasks": {
+              "count": 1,
+              "totalMs": 146,
+              "worstMs": 146
+            },
+            "layoutShifts": {
+              "count": 1,
+              "score": 0.0133,
+              "unrequestedCount": 1,
+              "unrequestedScore": 0.0133
+            },
+            "commits": 1,
+            "mutations": {
+              "total": 0,
+              "child": 0,
+              "attr": 0,
+              "text": 0
+            },
+            "scrollEvents": 4,
+            "lockChanges": 0,
+            "lockSequence": [
+              "thr_bulk_39"
+            ],
+            "travelled": -69,
+            "frozenFrames": 85,
+            "motion": {
+              "count": 2,
+              "totalPx": 93,
+              "netPx": -69,
+              "firstAtMs": 227.7,
+              "lastAtMs": 577.6,
+              "biggest": {
+                "t": 21750.6,
+                "atMs": 227.7,
+                "delta": -81,
+                "scrollLeft": 6708
+              },
+              "events": [
+                {
+                  "t": 21750.6,
+                  "atMs": 227.7,
+                  "delta": -81,
+                  "scrollLeft": 6708
+                },
+                {
+                  "t": 22100.5,
+                  "atMs": 577.6,
+                  "delta": 12,
+                  "scrollLeft": 6720
+                }
+              ]
+            }
+          },
+          "metrics": {
+            "taskMs": 630.4,
+            "scriptMs": 345.7,
+            "layoutMs": 3.8,
+            "styleMs": 16.8,
+            "layoutCount": 19,
+            "styleCount": 32,
+            "nodes": 4
+          }
+        },
+        {
+          "index": 7,
+          "target": 7921,
+          "reached": 7840,
+          "direction": "right",
+          "gesture": {
+            "events": 167,
+            "sent": 1201
+          },
+          "reflow": {
+            "before": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2851,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": "thr_bulk_39",
+              "lockedWidth": 224,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "during": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2849,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": null,
+              "lockedWidth": null,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "after": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2851,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": "thr_bulk_93",
+              "lockedWidth": 224,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "scrollWidthDelta": 0,
+            "lockedWidthBefore": 224,
+            "lockedWidthAfter": 224
+          },
+          "moving": {
+            "frames": 71,
+            "fps": 53.2,
+            "p50": 16.7,
+            "p95": 16.8,
+            "worst": {
+              "gap": 150,
+              "at": 23350.5,
+              "scrollLeft": 6756
+            },
+            "dropped": 9,
+            "over33": 2,
+            "over50": 1,
+            "pointerEvents": {
+              "total": 11,
+              "move": 0,
+              "over": 11
+            },
+            "forcedLayoutReads": {
+              "rect": 0,
+              "offset": 0
+            },
+            "longTasks": {
+              "count": 1,
+              "totalMs": 144,
+              "worstMs": 144
+            },
+            "layoutShifts": {
+              "count": 1,
+              "score": 0,
+              "unrequestedCount": 1,
+              "unrequestedScore": 0
+            },
+            "commits": 1,
+            "mutations": {
+              "total": 0,
+              "child": 0,
+              "attr": 0,
+              "text": 0
+            },
+            "scrollEvents": 68,
+            "lockChanges": 1,
+            "lockSequence": [
+              "thr_bulk_39",
+              null
+            ],
+            "travelled": 1174,
+            "frozenFrames": 2,
+            "motion": {
+              "count": 59,
+              "totalPx": 1111,
+              "netPx": 1111,
+              "firstAtMs": 40.6,
+              "lastAtMs": 1323.9,
+              "biggest": {
+                "t": 23383.8,
+                "atMs": 240.6,
+                "delta": 151,
+                "scrollLeft": 6907
+              },
+              "events": [
+                {
+                  "t": 23183.8,
+                  "atMs": 40.6,
+                  "delta": 14,
+                  "scrollLeft": 6734
+                },
+                {
+                  "t": 23200.5,
+                  "atMs": 57.3,
+                  "delta": 22,
+                  "scrollLeft": 6756
+                },
+                {
+                  "t": 23383.8,
+                  "atMs": 240.6,
+                  "delta": 151,
+                  "scrollLeft": 6907
+                },
+                {
+                  "t": 23400.5,
+                  "atMs": 257.3,
+                  "delta": 29,
+                  "scrollLeft": 6936
+                },
+                {
+                  "t": 23417.2,
+                  "atMs": 274,
+                  "delta": 14,
+                  "scrollLeft": 6950
+                },
+                {
+                  "t": 23433.9,
+                  "atMs": 290.7,
+                  "delta": 15,
+                  "scrollLeft": 6965
+                },
+                {
+                  "t": 23450.5,
+                  "atMs": 307.3,
+                  "delta": 14,
+                  "scrollLeft": 6979
+                },
+                {
+                  "t": 23467.1,
+                  "atMs": 323.9,
+                  "delta": 15,
+                  "scrollLeft": 6994
+                },
+                {
+                  "t": 23483.8,
+                  "atMs": 340.6,
+                  "delta": 21,
+                  "scrollLeft": 7015
+                },
+                {
+                  "t": 23517.2,
+                  "atMs": 374,
+                  "delta": 15,
+                  "scrollLeft": 7037
+                },
+                {
+                  "t": 23533.8,
+                  "atMs": 390.6,
+                  "delta": 21,
+                  "scrollLeft": 7058
+                },
+                {
+                  "t": 23550.5,
+                  "atMs": 407.3,
+                  "delta": 8,
+                  "scrollLeft": 7066
+                }
+              ]
+            }
+          },
+          "rest": {
+            "frames": 86,
+            "fps": 53.7,
+            "p50": 16.7,
+            "p95": 16.8,
+            "worst": {
+              "gap": 166.7,
+              "at": 24917.1,
+              "scrollLeft": 7828
+            },
+            "dropped": 10,
+            "over33": 2,
+            "over50": 1,
+            "pointerEvents": {
+              "total": 0,
+              "move": 0,
+              "over": 0
+            },
+            "forcedLayoutReads": {
+              "rect": 233,
+              "offset": 0
+            },
+            "longTasks": {
+              "count": 1,
+              "totalMs": 151,
+              "worstMs": 151
+            },
+            "layoutShifts": {
+              "count": 1,
+              "score": 0.0133,
+              "unrequestedCount": 1,
+              "unrequestedScore": 0.0133
+            },
+            "commits": 1,
+            "mutations": {
+              "total": 0,
+              "child": 0,
+              "attr": 0,
+              "text": 0
+            },
+            "scrollEvents": 4,
+            "lockChanges": 0,
+            "lockSequence": [
+              "thr_bulk_93"
+            ],
+            "travelled": -68,
+            "frozenFrames": 82,
+            "motion": {
+              "count": 3,
+              "totalPx": 118,
+              "netPx": -68,
+              "firstAtMs": 20.7,
+              "lastAtMs": 587.3,
+              "biggest": {
+                "t": 24700.4,
+                "atMs": 220.6,
+                "delta": -93,
+                "scrollLeft": 7828
+              },
+              "events": [
+                {
+                  "t": 24500.5,
+                  "atMs": 20.7,
+                  "delta": 13,
+                  "scrollLeft": 7921
+                },
+                {
+                  "t": 24700.4,
+                  "atMs": 220.6,
+                  "delta": -93,
+                  "scrollLeft": 7828
+                },
+                {
+                  "t": 25067.1,
+                  "atMs": 587.3,
+                  "delta": 12,
+                  "scrollLeft": 7840
+                }
+              ]
+            }
+          },
+          "metrics": {
+            "taskMs": 677,
+            "scriptMs": 354.7,
+            "layoutMs": 4.4,
+            "styleMs": 18,
+            "layoutCount": 19,
+            "styleCount": 31,
+            "nodes": -8
+          }
+        },
+        {
+          "index": 8,
+          "target": 9052,
+          "reached": 8896,
+          "direction": "right",
+          "gesture": {
+            "events": 169,
+            "sent": 1212
+          },
+          "reflow": {
+            "before": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2851,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": "thr_bulk_93",
+              "lockedWidth": 224,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "during": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2849,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": null,
+              "lockedWidth": null,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "after": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2851,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": "thr_proj_family",
+              "lockedWidth": 224,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "scrollWidthDelta": 0,
+            "lockedWidthBefore": 224,
+            "lockedWidthAfter": 224
+          },
+          "moving": {
+            "frames": 73,
+            "fps": 54,
+            "p50": 16.7,
+            "p95": 16.7,
+            "worst": {
+              "gap": 133.2,
+              "at": 26267,
+              "scrollLeft": 7854
+            },
+            "dropped": 8,
+            "over33": 2,
+            "over50": 1,
+            "pointerEvents": {
+              "total": 4,
+              "move": 0,
+              "over": 4
+            },
+            "forcedLayoutReads": {
+              "rect": 0,
+              "offset": 0
+            },
+            "longTasks": {
+              "count": 1,
+              "totalMs": 140,
+              "worstMs": 140
+            },
+            "layoutShifts": {
+              "count": 1,
+              "score": 0,
+              "unrequestedCount": 1,
+              "unrequestedScore": 0
+            },
+            "commits": 1,
+            "mutations": {
+              "total": 0,
+              "child": 0,
+              "attr": 0,
+              "text": 0
+            },
+            "scrollEvents": 71,
+            "lockChanges": 1,
+            "lockSequence": [
+              "thr_bulk_93",
+              null
+            ],
+            "travelled": 1188,
+            "frozenFrames": 1,
+            "motion": {
+              "count": 56,
+              "totalPx": 1083,
+              "netPx": 1083,
+              "firstAtMs": 202.2,
+              "lastAtMs": 1335.6,
+              "biggest": {
+                "t": 26300.3,
+                "atMs": 202.2,
+                "delta": 144,
+                "scrollLeft": 7998
+              },
+              "events": [
+                {
+                  "t": 26300.3,
+                  "atMs": 202.2,
+                  "delta": 144,
+                  "scrollLeft": 7998
+                },
+                {
+                  "t": 26317.1,
+                  "atMs": 219,
+                  "delta": 22,
+                  "scrollLeft": 8020
+                },
+                {
+                  "t": 26333.7,
+                  "atMs": 235.6,
+                  "delta": 14,
+                  "scrollLeft": 8034
+                },
+                {
+                  "t": 26350.4,
+                  "atMs": 252.3,
+                  "delta": 15,
+                  "scrollLeft": 8049
+                },
+                {
+                  "t": 26367.1,
+                  "atMs": 269,
+                  "delta": 21,
+                  "scrollLeft": 8070
+                },
+                {
+                  "t": 26383.7,
+                  "atMs": 285.6,
+                  "delta": 8,
+                  "scrollLeft": 8078
+                },
+                {
+                  "t": 26400.4,
+                  "atMs": 302.3,
+                  "delta": 14,
+                  "scrollLeft": 8092
+                },
+                {
+                  "t": 26417,
+                  "atMs": 318.9,
+                  "delta": 22,
+                  "scrollLeft": 8114
+                },
+                {
+                  "t": 26450.3,
+                  "atMs": 352.2,
+                  "delta": 14,
+                  "scrollLeft": 8135
+                },
+                {
+                  "t": 26467,
+                  "atMs": 368.9,
+                  "delta": 22,
+                  "scrollLeft": 8157
+                },
+                {
+                  "t": 26483.7,
+                  "atMs": 385.6,
+                  "delta": 14,
+                  "scrollLeft": 8171
+                },
+                {
+                  "t": 26500.4,
+                  "atMs": 402.3,
+                  "delta": 15,
+                  "scrollLeft": 8186
+                }
+              ]
+            }
+          },
+          "rest": {
+            "frames": 85,
+            "fps": 52.5,
+            "p50": 16.7,
+            "p95": 16.8,
+            "worst": {
+              "gap": 166.7,
+              "at": 27900.3,
+              "scrollLeft": 8884
+            },
+            "dropped": 12,
+            "over33": 4,
+            "over50": 1,
+            "pointerEvents": {
+              "total": 2,
+              "move": 0,
+              "over": 2
+            },
+            "forcedLayoutReads": {
+              "rect": 233,
+              "offset": 0
+            },
+            "longTasks": {
+              "count": 1,
+              "totalMs": 174,
+              "worstMs": 174
+            },
+            "layoutShifts": {
+              "count": 8,
+              "score": 0.0384,
+              "unrequestedCount": 8,
+              "unrequestedScore": 0.0384
+            },
+            "commits": 1,
+            "mutations": {
+              "total": 0,
+              "child": 0,
+              "attr": 0,
+              "text": 0
+            },
+            "scrollEvents": 4,
+            "lockChanges": 0,
+            "lockSequence": [
+              "thr_proj_family"
+            ],
+            "travelled": -139,
+            "frozenFrames": 81,
+            "motion": {
+              "count": 3,
+              "totalPx": 197,
+              "netPx": -139,
+              "firstAtMs": 17.1,
+              "lastAtMs": 583.8,
+              "biggest": {
+                "t": 27683.7,
+                "atMs": 233.8,
+                "delta": -168,
+                "scrollLeft": 8884
+              },
+              "events": [
+                {
+                  "t": 27467,
+                  "atMs": 17.1,
+                  "delta": 17,
+                  "scrollLeft": 9052
+                },
+                {
+                  "t": 27683.7,
+                  "atMs": 233.8,
+                  "delta": -168,
+                  "scrollLeft": 8884
+                },
+                {
+                  "t": 28033.7,
+                  "atMs": 583.8,
+                  "delta": 12,
+                  "scrollLeft": 8896
+                }
+              ]
+            }
+          },
+          "metrics": {
+            "taskMs": 863.2,
+            "scriptMs": 362.4,
+            "layoutMs": 28.7,
+            "styleMs": 59.9,
+            "layoutCount": 23,
+            "styleCount": 24,
+            "nodes": 4
+          }
+        },
+        {
+          "index": 9,
+          "target": 10184,
+          "reached": 9860,
+          "direction": "right",
+          "gesture": {
+            "events": 179,
+            "sent": 1288
+          },
+          "reflow": {
+            "before": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2851,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": "thr_proj_family",
+              "lockedWidth": 224,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "during": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2849,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": null,
+              "lockedWidth": null,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "after": {
+              "maxScroll": 9860,
+              "scrollWidth": 11300,
+              "clientWidth": 1440,
+              "lanes": 55,
+              "cards": 114,
+              "nodes": 2849,
+              "bands": 440,
+              "rulers": 2,
+              "minis": 114,
+              "runningAnimations": 0,
+              "pulsingElements": 0,
+              "lockedLane": null,
+              "lockedWidth": null,
+              "rulerWidth": 216,
+              "miniWidth": 136,
+              "rect": {
+                "x": 0,
+                "y": 49,
+                "width": 1440,
+                "height": 851
+              }
+            },
+            "scrollWidthDelta": 0,
+            "lockedWidthBefore": 224,
+            "lockedWidthAfter": null
+          },
+          "moving": {
+            "frames": 79,
+            "fps": 55.1,
+            "p50": 16.7,
+            "p95": 16.7,
+            "worst": {
+              "gap": 133.4,
+              "at": 29250.3,
+              "scrollLeft": 8918
+            },
+            "dropped": 7,
+            "over33": 1,
+            "over50": 1,
+            "pointerEvents": {
+              "total": 3,
+              "move": 0,
+              "over": 3
+            },
+            "forcedLayoutReads": {
+              "rect": 0,
+              "offset": 0
+            },
+            "longTasks": {
+              "count": 1,
+              "totalMs": 134,
+              "worstMs": 134
+            },
+            "layoutShifts": {
+              "count": 1,
+              "score": 0,
+              "unrequestedCount": 1,
+              "unrequestedScore": 0
+            },
+            "commits": 1,
+            "mutations": {
+              "total": 0,
+              "child": 0,
+              "attr": 0,
+              "text": 0
+            },
+            "scrollEvents": 63,
+            "lockChanges": 1,
+            "lockSequence": [
+              "thr_proj_family",
+              null
+            ],
+            "travelled": 964,
+            "frozenFrames": 14,
+            "motion": {
+              "count": 46,
+              "totalPx": 1005,
+              "netPx": 845,
+              "firstAtMs": 49.5,
+              "lastAtMs": 1399.4,
+              "biggest": {
+                "t": 29266.9,
+                "atMs": 199.5,
+                "delta": 144,
+                "scrollLeft": 9062
+              },
+              "events": [
+                {
+                  "t": 29116.9,
+                  "atMs": 49.5,
+                  "delta": 15,
+                  "scrollLeft": 8918
+                },
+                {
+                  "t": 29266.9,
+                  "atMs": 199.5,
+                  "delta": 144,
+                  "scrollLeft": 9062
+                },
+                {
+                  "t": 29300.3,
+                  "atMs": 232.9,
+                  "delta": 14,
+                  "scrollLeft": 9083
+                },
+                {
+                  "t": 29316.9,
+                  "atMs": 249.5,
+                  "delta": 22,
+                  "scrollLeft": 9105
+                },
+                {
+                  "t": 29333.6,
+                  "atMs": 266.2,
+                  "delta": 14,
+                  "scrollLeft": 9119
+                },
+                {
+                  "t": 29350.3,
+                  "atMs": 282.9,
+                  "delta": 15,
+                  "scrollLeft": 9134
+                },
+                {
+                  "t": 29366.9,
+                  "atMs": 299.5,
+                  "delta": 14,
+                  "scrollLeft": 9148
+                },
+                {
+                  "t": 29383.6,
+                  "atMs": 316.2,
+                  "delta": 22,
+                  "scrollLeft": 9170
+                },
+                {
+                  "t": 29416.9,
+                  "atMs": 349.5,
+                  "delta": 14,
+                  "scrollLeft": 9191
+                },
+                {
+                  "t": 29433.6,
+                  "atMs": 366.2,
+                  "delta": 22,
+                  "scrollLeft": 9213
+                },
+                {
+                  "t": 29466.9,
+                  "atMs": 399.5,
+                  "delta": 14,
+                  "scrollLeft": 9234
+                },
+                {
+                  "t": 29483.6,
+                  "atMs": 416.2,
+                  "delta": 22,
+                  "scrollLeft": 9256
+                }
+              ]
+            }
+          },
+          "rest": {
+            "frames": 88,
+            "fps": 54.9,
+            "p50": 16.7,
+            "p95": 16.7,
+            "worst": {
+              "gap": 133.3,
+              "at": 31366.9,
+              "scrollLeft": 9860
+            },
+            "dropped": 8,
+            "over33": 2,
+            "over50": 1,
+            "pointerEvents": {
+              "total": 0,
+              "move": 0,
+              "over": 0
+            },
+            "forcedLayoutReads": {
+              "rect": 3,
+              "offset": 0
+            },
+            "longTasks": {
+              "count": 1,
+              "totalMs": 150,
+              "worstMs": 150
+            },
+            "layoutShifts": {
+              "count": 0,
+              "score": 0,
+              "unrequestedCount": 0,
+              "unrequestedScore": 0
+            },
+            "commits": 1,
+            "mutations": {
+              "total": 0,
+              "child": 0,
+              "attr": 0,
+              "text": 0
+            },
+            "scrollEvents": 1,
+            "lockChanges": 0,
+            "lockSequence": [],
+            "travelled": 0,
+            "frozenFrames": 87,
+            "motion": {
+              "count": 0,
+              "totalPx": 0,
+              "netPx": 0,
+              "firstAtMs": null,
+              "lastAtMs": null,
+              "biggest": null,
+              "events": []
+            }
+          },
+          "metrics": {
+            "taskMs": 585,
+            "scriptMs": 347.5,
+            "layoutMs": 0.1,
+            "styleMs": 5.2,
+            "layoutCount": 1,
+            "styleCount": 1,
+            "nodes": -8
+          }
+        }
+      ],
+      "errors": [
+        "mutation-observer: Failed to execute 'observe' on 'MutationObserver': parameter 1 is not of type 'Node'."
+      ]
+    }
+  ],
+  "nibbleRuns": [],
+  "traces": []
+}
