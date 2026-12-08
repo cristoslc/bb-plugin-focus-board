@@ -123,4 +123,20 @@ describe("search surfaces a matching child through the stored fold", () => {
     await waitFor(() => expect(card("thr_child_hit")).toBeNull());
     expect(dotStrip()).not.toBeNull();
   });
+
+  it("keeps the family folded when the fold toggle is clicked during a reveal", async () => {
+    await mountApp();
+    fireEvent.change(screen.getByLabelText("Search threads"), { target: { value: "INC-15" } });
+    await waitFor(() => expect(card("thr_child_hit")).not.toBeNull());
+
+    // The chevron reads "Collapse subthreads": clicking it must record a fold.
+    const toggle = document.querySelector("[data-child-threads-toggle]");
+    if (!(toggle instanceof HTMLElement)) throw new Error("missing child-section toggle");
+    expect(toggle.getAttribute("aria-label")).toBe("Collapse subthreads");
+    fireEvent.click(toggle);
+
+    fireEvent.change(screen.getByLabelText("Search threads"), { target: { value: "" } });
+    await waitFor(() => expect(dotStrip()).not.toBeNull());
+    expect(card("thr_child_hit")).toBeNull();
+  });
 });
