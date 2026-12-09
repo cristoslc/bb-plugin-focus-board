@@ -1,6 +1,6 @@
 # UAT report
 
-_Generated 2026-12-07T08:48:45.348Z by `npm run uat`._
+_Generated 2026-12-09T08:49:04.773Z by `npm run uat`._
 
 ## native-open
 
