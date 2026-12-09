@@ -1,0 +1,17 @@
+version: 1.8.8
+demos:
+  - bullet: "**Searching surfaces the matching child inside its family card.**"
+    gif: docs/screenshots/release-demos/v1.8.8-search-reveals-child.gif
+    caption: "Typing a query opens the folded family around the hit; clearing the box brings the fold back."
+    steps:
+      - "goto ?demo=1&groupBy=status&collapsed=thr_demo_work (Family A stored folded)"
+      - "type \"marketplace\" into the toolbar search box: the board narrows to the family and the matching child's row opens inside its card"
+      - "clear the box: the rest of the board returns and the family folds again"
+  - bullet: "**A family revealed by search no longer unfolds itself when you click its fold toggle.**"
+    gif: docs/screenshots/release-demos/v1.8.8-fold-toggle-truth.gif
+    caption: "The toggle pressed during a reveal records the fold its label names, so clearing the query folds the family."
+    steps:
+      - "goto ?demo=1&groupBy=status&collapsed=thr_demo_work, type \"marketplace\": the reveal holds the family's rows open"
+      - "click the family's Collapse subthreads toggle: the reveal keeps the rows on screen while the fold is recorded"
+      - "clear the query: the family comes to rest on the fold the label named"
+skips: []

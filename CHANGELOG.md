@@ -9,6 +9,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+### Fixed
+
+## [1.8.8] - 2026-12-09
+
+### Added
+
+### Changed
+
 #### The board
 
 - **Searching surfaces the matching child inside its family card.** A hit on a child or grandchild opens the path to it even when the family was folded, and the fold comes back when you clear the box.
