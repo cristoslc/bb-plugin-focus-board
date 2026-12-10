@@ -75,6 +75,24 @@ function fixtureThreads() {
       lastReadAt: now - 3 * HOUR,
       createdAt: 0,
     },
+    {
+      // A root card whose title is the fuzzy case: the query's words are there,
+      // the exact phrase is not.
+      id: "thr_focus_board",
+      projectId: "proj_a",
+      providerId: "pi",
+      status: "idle",
+      isUnread: false,
+      isPinned: false,
+      isArchived: false,
+      isHidden: false,
+      parentThreadId: null,
+      hasPendingInteraction: false,
+      updatedAt: now - 4 * HOUR,
+      displayTitle: "Focus x Board",
+      lastReadAt: now - 4 * HOUR,
+      createdAt: 0,
+    },
   ];
 }
 
@@ -211,5 +229,23 @@ describe("the matched run is marked through the real app", () => {
 
     fireEvent.change(screen.getByLabelText("Search threads"), { target: { value: "" } });
     await waitFor(() => expect(document.querySelector("[data-search-hit]")).toBeNull());
+  });
+
+  it("marks both words of a fuzzy phrase hit the literal search would have missed", async () => {
+    const Component = registeredNavPanel.component;
+    if (Component === undefined) throw new Error("app-fake-sdk: no nav panel registered");
+    render(<Component subPath="" />);
+    await waitFor(() => expect(card("thr_focus_board")).not.toBeNull());
+
+    fireEvent.change(screen.getByLabelText("Search threads"), {
+      target: { value: "Focus Board" },
+    });
+    await waitFor(() => {
+      const marks = card("thr_focus_board")?.querySelectorAll("[data-search-hit]");
+      if (marks === undefined || marks.length === 0) throw new Error("no mark yet");
+      expect([...marks].map((node) => node.textContent)).toEqual(["Focus", "Board"]);
+    });
+    // The card survived the search, which the old literal predicate could not do.
+    expect(card("thr_focus_board")).not.toBeNull();
   });
 });

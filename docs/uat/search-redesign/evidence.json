@@ -1,0 +1,39 @@
+[
+  {
+    "id": "one-child-hit",
+    "url": "http://localhost:5173/?demo=1&collapsed=thr_demo_needs&q=batches",
+    "query": "batches",
+    "note": "A word from one child's title. The family was stored folded; the reveal opens it with that child alone, siblings absent, the run marked.",
+    "marks": [
+      "batches"
+    ],
+    "rows": [
+      "thr_demo_needs_c0"
+    ],
+    "strip": false,
+    "title": "Migrate the household ledger schema"
+  },
+  {
+    "id": "fuzzy-hit",
+    "url": "http://localhost:5173/?demo=1&collapsed=thr_demo_needs&q=Focus+Brd",
+    "query": "Focus Brd",
+    "note": "A fuzzy query: 'Focus Brd' tokenizes and spans a one-letter gap, so it marks 'Focus' and 'Board' in a title the literal search could not match.",
+    "marks": [
+      "Focus",
+      "Board"
+    ],
+    "rows": [],
+    "strip": false,
+    "title": "Focus Board Orchestrator Overview"
+  },
+  {
+    "id": "query-cleared",
+    "url": "http://localhost:5173/?demo=1&collapsed=thr_demo_needs",
+    "query": "",
+    "note": "The same board with the query cleared, folded exactly as stored: the dot strip, no mark, no write.",
+    "marks": [],
+    "rows": [],
+    "strip": true,
+    "title": "Migrate the household ledger schema"
+  }
+]

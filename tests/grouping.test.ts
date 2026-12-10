@@ -570,6 +570,62 @@ describe("matchesFilter — every id on the thread is searchable", () => {
   });
 });
 
+describe("search is fuzzy on text and literal on ids", () => {
+  // Requirement 4 (2026-12-10): "Focus Board" should find "Focus x Board".
+  // The rule and its floor live in lib/search-match (tested directly); these
+  // cases pin the thread-level wiring: text surfaces are fuzzy, ids are not.
+  it("matches a card titled Focus x Board for the query Focus Board", () => {
+    const card = thread({ id: "thr_fb", displayTitle: "Focus x Board" });
+    expect(matchThread(card, "Focus Board")?.titleRanges).toEqual([
+      [0, 5],
+      [8, 13],
+    ]);
+  });
+
+  it("finds a title hit the old literal search missed", () => {
+    const card = thread({ id: "thr_fb", displayTitle: "Focus x Board" });
+    // The literal whole-string search could never reach this card.
+    expect(matchesFilter(card, "Focus Board")).toBe(true);
+  });
+
+  it("still refuses letters out of order and a gap past the limit", () => {
+    const card = thread({ id: "thr_fb", displayTitle: "Focus x Board" });
+    expect(matchesFilter(card, "Board Focus")).toBe(true); // tokens, any order
+    expect(matchesFilter(card, "boadr")).toBe(false); // out of order
+    expect(matchesFilter(card, "F---------ocus")).toBe(false); // gap too wide
+  });
+
+  it("keeps a pasted id literal: a near-miss id never fuzzy-matches", () => {
+    const card = thread({ id: "thr_3q36fw67sr", displayTitle: "Unrelated share" });
+    expect(matchesFilter(card, "thr_3q36fw67sr")).toBe(true);
+    // One character off: no literal hit, and ids get no fuzzy fallback.
+    expect(matchesFilter(card, "thr_3q36fw67sx")).toBe(false);
+    // The same letters with the underscore dropped are not the id either.
+    expect(matchesFilter(card, "thr3q36fw67sr")).toBe(false);
+  });
+
+  it("keeps a ticket ref literal: #38 does not fuzzy-match a #58 chip", () => {
+    const card = thread({ id: "thr_plain", displayTitle: "Ship the login fix" });
+    const refsFor = () => [
+      { raw: "#58", tracker: "github" as const, number: 58, href: "https://github.com/o/r/issues/58" },
+    ];
+    expect(matchesFilter(card, "#58", undefined, refsFor)).toBe(true);
+    expect(matchesFilter(card, "#38", undefined, refsFor)).toBe(false);
+  });
+
+  it("applies the same fuzzy rule to a nested row's title-only scope", () => {
+    const child = thread({
+      id: "thr_child",
+      parentThreadId: "thr_parent",
+      displayTitle: "Focus x Board",
+    });
+    expect(matchThread(child, "Focus Board", "title")?.titleRanges).toEqual([
+      [0, 5],
+      [8, 13],
+    ]);
+  });
+});
+
 describe("columnFor", () => {
   const context = {
     projects: [{ id: "proj_a", name: "Alpha", isPersonal: false, href: "", settingsHref: "" }],

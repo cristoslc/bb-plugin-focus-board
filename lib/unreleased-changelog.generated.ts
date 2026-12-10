@@ -19,5 +19,10 @@ export const UNRELEASED_ITEMS: readonly { text: string; children: string[]; grou
     "text": "**Search underlines the characters it matched.** Parent titles and nested row titles mark the run, and the mark comes from the same match that decided the hit, so it can never disagree with the rows a search opens. Chip labels, project names, and branch text are not marked yet.",
     "children": [],
     "group": "Search"
+  },
+  {
+    "text": "**Search is fuzzy on text and still literal on ids.** `Focus Board` finds a card titled `Focus x Board`, and a word may span a typo-sized gap. A gap past a few characters, letters out of order, or a hit inside a word for a long query stays a miss, and a pasted thread id or ticket ref never fuzzy-matches.",
+    "children": [],
+    "group": "Search"
   }
 ];
