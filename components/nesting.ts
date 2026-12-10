@@ -4,6 +4,7 @@ import type {
   FilterState,
   GroupBy,
   GroupingContext,
+  SearchResults,
   ThreadState,
 } from "./grouping";
 import {
@@ -327,6 +328,28 @@ export interface FamilyFilterResult {
   kept: PluginSidebarThread[];
   /** Members of kept families that do not themselves match the filters. */
   dimmedIds: ReadonlySet<string>;
+}
+
+/**
+ * The ids that render as a nested row under a visible parent card, read off
+ * the assembly's own map (never from `parentThreadId` on the raw thread). The
+ * search reads this set to scope those rows to their titles (see
+ * `matchThread`): a child that renders standalone — promoted, cross-axis,
+ * filtered out of its parent's card, or on a flat board — is absent here and
+ * keeps the full haystack, because that card carries its own project, branch,
+ * and chips.
+ */
+export function nestedRowIds(
+  assembly: Pick<BoardAssembly, "nestedChildrenByParent" | "doneChildrenByParent">,
+): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const rows of assembly.nestedChildrenByParent.values()) {
+    for (const row of rows) ids.add(row.id);
+  }
+  for (const rows of assembly.doneChildrenByParent.values()) {
+    for (const row of rows) ids.add(row.id);
+  }
+  return ids;
 }
 
 /**
@@ -1266,9 +1289,10 @@ export function filterFamilies(
   groupsByThread?: ReadonlyMap<string, string>,
   now: number = Date.now(),
   errorAcks?: ReadonlySet<string>,
+  searchResults?: SearchResults,
 ): FamilyFilterResult {
   const passes = (thread: PluginSidebarThread): boolean =>
-    threadPassesFilter(thread, filter, searchQuery, projectNameFor, ticketRefsFor, groupNameFor, groupsByThread, now, errorAcks);
+    threadPassesFilter(thread, filter, searchQuery, projectNameFor, ticketRefsFor, groupNameFor, groupsByThread, now, errorAcks, searchResults);
 
   // Group visible threads into families by their root, so a parent and its
   // descendants pass or fail together.
@@ -1358,6 +1382,7 @@ export function filterIndividually(
   now: number = Date.now(),
   errorAcks?: ReadonlySet<string>,
   familyIndex: FamilyIndex = buildFamilyIndex(threads),
+  searchResults?: SearchResults,
 ): FamilyFilterResult {
   const kept: PluginSidebarThread[] = [];
   for (const thread of threads) {
@@ -1373,6 +1398,7 @@ export function filterIndividually(
         groupsByThread,
         now,
         errorAcks,
+        searchResults,
       )
     ) {
       kept.push(thread);

@@ -6,7 +6,8 @@ import { DotGlyph, DOT_CLUSTER_CAPSULE_CLASS, DOT_GENERATION_CLASS, DOT_CLASS } 
 import { pulsePeriodMs } from "@/lib/pulse-rate";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { threadState, THREAD_STATE_LABELS } from "./grouping";
+import { threadState, THREAD_STATE_LABELS, type SearchResults } from "./grouping";
+import { type MatchRange } from "@/lib/search-match";
 import { resolveRepoSlug, type TicketRef } from "@/lib/tickets";
 import {
   ticketChipRows,
@@ -309,13 +310,14 @@ export interface ThreadCardProps {
   /** Reports an idle-filter gesture. Paired with `hideIdleChildren`. */
   onHideIdleChildrenChange?: (hide: boolean) => void;
   /**
-   * The thread ids the toolbar's active search matched; absent while the
-   * query box is empty. A family with a matched child or grandchild renders
-   * its rows open (and keeps a matched idle member through the idle filter)
-   * for this render only, so the hit is on screen without expanding the
-   * family by hand. The stored fold and idle sets are never written.
+   * The toolbar's active search matches, by thread id; absent while the query
+   * box is empty. A family with a matched child or grandchild renders its rows
+   * open (and keeps a matched idle member through the idle filter) for this
+   * render only, so the hit is on screen without expanding the family by hand.
+   * The stored fold and idle sets are never written. Each entry's `titleRanges`
+   * marks the run the query landed on in the titles this card prints.
    */
-  searchMatchIds?: ReadonlySet<string>;
+  searchMatches?: SearchResults;
   /** GitHub repo base for the thread's project, when it has one. */
   repoHrefBase?: string;
   /** GitHub cache status lookup (repo slug + number), when it is wired. The
@@ -1157,7 +1159,7 @@ export function ThreadCardImpl({
   onCollapsedChange,
   hideIdleChildren,
   onHideIdleChildrenChange,
-  searchMatchIds,
+  searchMatches,
   // Ruler+wrap mini cards: tighter padding and type, no ticket chips.
   compact = false,
   onAttentionEnter,
@@ -1187,12 +1189,12 @@ export function ThreadCardImpl({
   // The walk covers the one sub-tier the display depth cap allows, which is
   // exactly the path a matching grandchild needs: its child row must show
   // too, or the sub-row would hang under a hidden ancestor.
-  const searchHit = (id: string): boolean => searchMatchIds?.has(id) === true;
+  const searchHit = (id: string): boolean => searchMatches?.has(id) === true;
   const searchHitInSubtree = (child: PluginSidebarThread): boolean =>
     searchHit(child.id) ||
     (grandchildThreadsByParent?.get(child.id) ?? []).some((sub) => searchHit(sub.id));
   const revealSearchRows =
-    searchMatchIds !== undefined && children.some(searchHitInSubtree);
+    searchMatches !== undefined && children.some(searchHitInSubtree);
   // Controlled when `isCollapsed` is supplied (the app persists the set);
   // otherwise local state preserves the pre-persistence toggle behavior. A
   // matched descendant overrides both: the hit wins over a stored fold.
@@ -2433,6 +2435,36 @@ function sameSetMembership(
 }
 
 /**
+ * Equality for the search map over the ids a card renders: the same hits, and
+ * the same marked runs on each — a narrower query can hit the same thread and
+ * underline a different span, which must repaint.
+ */
+function sameMatchMembership(
+  prev: SearchResults | undefined,
+  next: SearchResults | undefined,
+  ids: readonly string[],
+): boolean {
+  if (prev === next) return true;
+  for (const id of ids) {
+    const before = prev?.get(id);
+    const after = next?.get(id);
+    if (before === after) continue;
+    if (before === undefined || after === undefined) return false;
+    if (!sameRanges(before.titleRanges, after.titleRanges)) return false;
+  }
+  return true;
+}
+
+function sameRanges(prev: readonly MatchRange[], next: readonly MatchRange[]): boolean {
+  if (prev === next) return true;
+  if (prev.length !== next.length) return false;
+  for (let index = 0; index < prev.length; index++) {
+    if (prev[index][0] !== next[index][0] || prev[index][1] !== next[index][1]) return false;
+  }
+  return true;
+}
+
+/**
  * The done checkbox's run and each menu entry's run are closure-built per
  * board render, so their identity churns with the board's render loop;
  * only the card's OWN observable state (its flags, baked into the array at
@@ -2598,11 +2630,12 @@ export function sameCardProps(prev: ThreadCardProps, next: ThreadCardProps): boo
   const ids = cardSetIds(next);
   if (!sameSetMembership(prev.doneIds, next.doneIds, ids)) return false;
   if (!sameSetMembership(prev.errorAckIds, next.errorAckIds, ids)) return false;
-  // The search reveal set is board-wide, but a card only reads the
-  // membership of the ids it renders (its own plus the rows and sub-rows),
-  // exactly like the state-set props above: typing in the search box must
-  // repaint the families it reveals, and no others.
-  if (!sameSetMembership(prev.searchMatchIds, next.searchMatchIds, ids)) return false;
+  // The search results are board-wide, but a card only reads the ids it
+  // renders (its own plus the rows and sub-rows), exactly like the state-set
+  // props above: typing in the search box must repaint the families it
+  // reveals, and no others. The ranges are compared on top of membership —
+  // a narrower query can hit the same thread and mark a different run.
+  if (!sameMatchMembership(prev.searchMatches, next.searchMatches, ids)) return false;
   // Whole-card content that is not a flag: the chip inputs and the maps.
   const prevLinks = prev.linkedIssues;
   const nextLinks = next.linkedIssues;

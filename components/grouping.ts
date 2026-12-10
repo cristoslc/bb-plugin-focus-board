@@ -1,5 +1,6 @@
 import type { PluginSidebarProject, PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import type { TicketRef } from "../lib/tickets";
+import { matchText, type MatchRange } from "../lib/search-match";
 import type { LaneOrderDirection } from "./preferences";
 import {
   columnRankKey,
@@ -251,14 +252,37 @@ function ageBucketFor<B extends { id: string; label: string; minAge: number; max
 }
 
 /**
- * Search predicate for the toolbar's filter box. Matches the thread's own
- * fields (title and every id it carries: thread, project, provider,
- * environment plus its provider, host, and the parent/owner/fork lineage
- * thread ids, section included) PLUS the two fields the card's footer line
- * renders (ThreadCard's `{projectName} · {branch}` strip): the project's
- * display name and the branch. All matches are case-insensitive. Family
- * filtering runs this over children too, so a hit on a child (title,
- * project, or branch) keeps the whole family.
+ * Which haystack a thread is searched against.
+ *
+ * "full" is every field the card prints: title, every id the thread carries,
+ * the project name, the branch (or host name), the feature group's name, and
+ * the ticket chips. "title" is the display title alone.
+ */
+export type SearchScope = "full" | "title";
+
+/** What one thread's hit means for the card that renders it. */
+export interface ThreadMatch {
+  /**
+   * Ranges of `displayTitle` the query matched, so the card can mark the run.
+   * Empty when the title is not what matched — an id, project, branch, group,
+   * or chip hit has nothing to mark on the title.
+   */
+  titleRanges: readonly MatchRange[];
+}
+
+/** One query's matches, by thread id — computed once and read by both the keep pass and the reveal. */
+export type SearchResults = ReadonlyMap<string, ThreadMatch>;
+
+const NO_NESTED_ROWS: ReadonlySet<string> = new Set<string>();
+
+/**
+ * The one search predicate, reporting WHERE the query landed as well as
+ * whether it did. Matching the thread's own fields: its title, every id it
+ * carries (thread, project, provider, environment plus its provider, host, and
+ * the parent/owner/fork lineage thread ids, section included), the two fields
+ * the card's footer line renders (ThreadCard's `{projectName} · {branch}`
+ * strip), and its feature group's name. Every text surface matches
+ * case-insensitively; ids stay literal, because a pasted id is a paste.
  *
  * Ticket chips are searchable too: when `ticketRefsFor` is wired, the refs
  * the card's chip row shows (text refs + store links, cardTicketRefs) are
@@ -269,18 +293,31 @@ function ageBucketFor<B extends { id: string; label: string; minAge: number; max
  * assigned feature group's name (registry + per-thread assignment) matches
  * like any other printed field — typing a group's name surfaces its member
  * cards, even the ones whose titles never mention it.
+ *
+ * The scope is the operator's ruling of 2026-12-10: a thread rendered as a
+ * NESTED row inside a visible parent card matches on its display title alone.
+ * A project name, a branch, a group name, a parent id, or a family-wide chip
+ * is shared by every child of that family, so on a row those haystacks are
+ * duplicate signal from the card one line above it — typing one used to open
+ * the whole family and mark nothing. The card that carries its own project,
+ * branch, and chips (a parent, a promoted or filtered-out child's standalone
+ * card) keeps the full haystack. The caller decides the scope from the
+ * nesting the board actually rendered (`nestUnderParents`' map), never from
+ * `parentThreadId` on the raw thread.
  */
-export function matchesFilter(
+export function matchThread(
   thread: PluginSidebarThread,
   query: string,
+  scope: SearchScope = "full",
   projectNameFor?: (projectId: string) => string,
   ticketRefsFor?: (thread: PluginSidebarThread) => readonly TicketRef[],
   groupNameFor?: (thread: PluginSidebarThread) => string,
-): boolean {
-  const q = query.toLowerCase();
-  const project = (projectNameFor?.(thread.projectId) ?? "").toLowerCase();
-  const branch = (thread.environment?.branchName ?? thread.host?.name ?? "").toLowerCase();
-  const group = (groupNameFor?.(thread) ?? "").toLowerCase();
+): ThreadMatch | null {
+  const q = query.trim().toLowerCase();
+  if (q === "") return null;
+  const title = matchText(thread.displayTitle, q);
+  if (scope === "title") return title === null ? null : { titleRanges: title.ranges };
+  if (title !== null) return { titleRanges: title.ranges };
   // Every id the thread carries (thread, project + provider, environment
   // + its provider, host, parent/owner/fork lineage, section) joins into
   // one haystack, so pasting any id a card knows about finds the card.
@@ -295,53 +332,83 @@ export function matchesFilter(
     thread.lifecycleOwnerThreadId,
     thread.sourceThreadId,
     thread.sectionId,
-  ];
-  const idHaystack = ids.filter((id) => id !== null).join("\n").toLowerCase();
-  const chipHit = (ref: TicketRef): boolean => {
-    if (ref.raw.toLowerCase().includes(q)) return true;
-    if (ref.number !== undefined && (q === String(ref.number) || q === `#${ref.number}`)) {
-      return true;
-    }
-    return ref.href !== undefined && ref.href.toLowerCase().includes(q);
-  };
-  return (
-    thread.displayTitle.toLowerCase().includes(q) ||
-    idHaystack.includes(q) ||
-    (project !== "" && project.includes(q)) ||
-    (branch !== "" && branch.includes(q)) ||
-    (group !== "" && group.includes(q)) ||
-    (ticketRefsFor !== undefined && ticketRefsFor(thread).some((ref) => chipHit(ref)))
-  );
+  ].filter((id): id is string => typeof id === "string");
+  if (ids.some((id) => id.toLowerCase().includes(q))) {
+    return { titleRanges: [] };
+  }
+  const project = projectNameFor?.(thread.projectId) ?? "";
+  if (matchText(project, q) !== null) return { titleRanges: [] };
+  const branch = thread.environment?.branchName ?? thread.host?.name ?? "";
+  if (matchText(branch, q) !== null) return { titleRanges: [] };
+  const group = groupNameFor?.(thread) ?? "";
+  if (matchText(group, q) !== null) return { titleRanges: [] };
+  if (ticketRefsFor !== undefined && ticketRefsFor(thread).some((ref) => chipHit(ref, q))) {
+    return { titleRanges: [] };
+  }
+  return null;
+}
+
+function chipHit(ref: TicketRef, q: string): boolean {
+  if (matchText(ref.raw, q) !== null) return true;
+  if (ref.number !== undefined && (q === String(ref.number) || q === `#${ref.number}`)) {
+    return true;
+  }
+  return ref.href !== undefined && matchText(ref.href, q) !== null;
 }
 
 /**
- * The threads the toolbar's search query matches, one id per hit — the reveal
- * pass's input. The board keeps a whole family when any member matches
- * (`filterFamilies`), which dims the misses but leaves a matching child behind
- * the family card's fold; this set names the hits themselves so the card can
- * open the path to them (`components/thread-card` `searchMatchIds`).
- *
- * It runs the one search predicate (`matchesFilter`) over the caller's visible
- * set, so a ticket-chip hit, a project or branch hit, and a group-name hit all
- * count exactly as they do for the keep pass. An empty or blank query yields
- * an empty set: the caller keeps the board folded.
+ * The search predicate, as a boolean: does this thread match, and on what?
+ * `matchThread` answers the second half. `scope` is the caller's nesting
+ * verdict (see `matchThread`); it defaults to the full haystack.
  */
-export function searchMatchedIds(
-  threads: readonly PluginSidebarThread[],
+export function matchesFilter(
+  thread: PluginSidebarThread,
   query: string,
   projectNameFor?: (projectId: string) => string,
   ticketRefsFor?: (thread: PluginSidebarThread) => readonly TicketRef[],
   groupNameFor?: (thread: PluginSidebarThread) => string,
-): ReadonlySet<string> {
+  scope: SearchScope = "full",
+): boolean {
+  return (
+    matchThread(thread, query, scope, projectNameFor, ticketRefsFor, groupNameFor) !== null
+  );
+}
+
+/**
+ * One query's matches over the caller's visible set, computed in ONE pass:
+ * the keep pass (`threadPassesFilter`) and the reveal both read this map, so
+ * the family that stays on the board and the child a card opens to can never
+ * disagree.
+ *
+ * `nestedRowIds` names the threads that render as nested rows under a visible
+ * parent — `nestedRowIds` in components/nesting, read off the assembly's own
+ * map. Those search by title alone; every other id keeps the full haystack.
+ * An empty or blank query yields an empty map: the caller keeps the board
+ * folded and unmarked.
+ */
+export function searchMatches(
+  threads: readonly PluginSidebarThread[],
+  query: string,
+  nestedRowIds: ReadonlySet<string> = NO_NESTED_ROWS,
+  projectNameFor?: (projectId: string) => string,
+  ticketRefsFor?: (thread: PluginSidebarThread) => readonly TicketRef[],
+  groupNameFor?: (thread: PluginSidebarThread) => string,
+): SearchResults {
   const trimmed = query.trim();
-  const ids = new Set<string>();
-  if (trimmed === "") return ids;
+  const matches = new Map<string, ThreadMatch>();
+  if (trimmed === "") return matches;
   for (const thread of threads) {
-    if (matchesFilter(thread, trimmed, projectNameFor, ticketRefsFor, groupNameFor)) {
-      ids.add(thread.id);
-    }
+    const match = matchThread(
+      thread,
+      trimmed,
+      nestedRowIds.has(thread.id) ? "title" : "full",
+      projectNameFor,
+      ticketRefsFor,
+      groupNameFor,
+    );
+    if (match !== null) matches.set(thread.id, match);
   }
-  return ids;
+  return matches;
 }
 
 /**
@@ -386,17 +453,24 @@ export function threadPassesFilter(
   groupsByThread?: ReadonlyMap<string, string>,
   now: number = Date.now(),
   errorAcks?: ReadonlySet<string>,
+  searchResults?: SearchResults,
 ): boolean {
   if (thread.isArchived) return false;
   if (filter.projects.size > 0 && !filter.projects.has(thread.projectId)) return false;
   if (filter.providers.size > 0 && !filter.providers.has(thread.providerId)) return false;
   if (!stateFilterPasses(thread, filter.states, now, errorAcks)) return false;
   if (groupFilterMisses(thread, filter, groupsByThread)) return false;
-  if (
-    searchQuery.trim() !== "" &&
-    !matchesFilter(thread, searchQuery.trim(), projectNameFor, ticketRefsFor, groupNameFor)
-  ) {
-    return false;
+  if (searchQuery.trim() !== "") {
+    // A precomputed map (app.tsx's one pass per query) decides the arm when
+    // it is supplied; otherwise the predicate matches on its own, for callers
+    // (and tests) that have no nesting verdict to hand in.
+    if (searchResults !== undefined) {
+      if (!searchResults.has(thread.id)) return false;
+    } else if (
+      !matchesFilter(thread, searchQuery.trim(), projectNameFor, ticketRefsFor, groupNameFor)
+    ) {
+      return false;
+    }
   }
   return true;
 }

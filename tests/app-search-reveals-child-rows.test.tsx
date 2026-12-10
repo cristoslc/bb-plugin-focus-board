@@ -97,13 +97,13 @@ function dotStrip(): Element | null {
   return document.querySelector("[data-child-thread-dots]");
 }
 
-async function mountApp(): Promise<void> {
+async function mountApp({ folded = true }: { folded?: boolean } = {}): Promise<void> {
   const Component = registeredNavPanel.component;
   if (Component === undefined) throw new Error("app-fake-sdk: no nav panel registered");
   render(<Component subPath="" />);
   await waitFor(() => {
     if (card("thr_parent") === null) throw new Error("board not mounted yet");
-    if (dotStrip() === null) throw new Error("stored fold not applied yet");
+    if (folded && dotStrip() === null) throw new Error("stored fold not applied yet");
   });
 }
 
@@ -138,5 +138,53 @@ describe("search surfaces a matching child through the stored fold", () => {
     fireEvent.change(screen.getByLabelText("Search threads"), { target: { value: "" } });
     await waitFor(() => expect(dotStrip()).not.toBeNull());
     expect(card("thr_child_hit")).toBeNull();
+  });
+});
+
+describe("search scopes a nested row to its title through the real app", () => {
+  // Every fixture thread is in project Alpha, so a project-name query is the
+  // exact shape of the bug: it belongs to the parent card, not to each row.
+  async function type(value: string): Promise<void> {
+    fireEvent.change(screen.getByLabelText("Search threads"), { target: { value } });
+    // Let the one-pass match map and the keep pass land.
+    await waitFor(() => {
+      if (card("thr_parent") === null) throw new Error("parent card missing");
+    });
+  }
+
+  it("a project name matches the parent card, not the nested rows under it", async () => {
+    await mountApp();
+    await type("alpha");
+    // The parent keeps the full haystack, so it matches and stays on the board.
+    expect(card("thr_parent")).not.toBeNull();
+    // Its children matched nothing of their own: the family stays folded
+    // exactly as stored instead of opening on the shared project name.
+    expect(dotStrip()).not.toBeNull();
+    expect(card("thr_child_hit")).toBeNull();
+    expect(card("thr_child_sibling")).toBeNull();
+
+    // A word from one child's own title still reveals that child.
+    await type("INC-15");
+    await waitFor(() => expect(card("thr_child_hit")).not.toBeNull());
+  });
+
+  it("a parent thread id matches the parent card, not the nested rows under it", async () => {
+    await mountApp();
+    await type("thr_parent");
+    expect(card("thr_parent")).not.toBeNull();
+    expect(dotStrip()).not.toBeNull();
+    expect(card("thr_child_hit")).toBeNull();
+  });
+
+  it("keeps the whole haystack on a flat board, where nothing renders as a row", async () => {
+    // Nesting off: every thread is its own card, so every card carries its own
+    // ids and project and keeps the full haystack (requirement 1 does not
+    // apply). The child's card matches on its parent's id here.
+    window.localStorage.setItem("focus-board:nestChildren", "off");
+    await mountApp({ folded: false });
+    await type("thr_parent");
+    expect(card("thr_parent")).not.toBeNull();
+    expect(card("thr_child_hit")).not.toBeNull();
+    expect(dotStrip()).toBeNull();
   });
 });

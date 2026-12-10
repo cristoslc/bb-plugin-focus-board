@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import { Board } from "../components/board";
-import { buildColumns, searchMatchedIds } from "../components/grouping";
+import { buildColumns, searchMatches, type SearchResults } from "../components/grouping";
 import { thread } from "./thread-fixture";
 
 const NOW = 10_000_000;
@@ -74,8 +74,8 @@ function renderBoard(overrides: Partial<BoardProps> = {}) {
 /** The fold the family is stored with: the board must reveal past it. */
 const COLLAPSED = new Set<string>(["thr_parent"]);
 
-function searchSet(query: string, threads: readonly PluginSidebarThread[]): ReadonlySet<string> {
-  return searchMatchedIds(threads, query);
+function searchSet(query: string, threads: readonly PluginSidebarThread[]): SearchResults {
+  return searchMatches(threads, query);
 }
 
 function row(id: string): HTMLElement | null {
@@ -92,7 +92,7 @@ describe("search reveals the matching child's row", () => {
   it("renders the matching child row with the query typed, and folds it back when cleared", () => {
     const { unmount } = renderBoard({
       collapsedFamilyIds: COLLAPSED,
-      searchMatchIds: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
+      searchMatches: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
     });
     expect(row("thr_child_hit")).not.toBeNull();
 
@@ -105,7 +105,7 @@ describe("search reveals the matching child's row", () => {
   it("renders every matching child when several match", () => {
     renderBoard({
       collapsedFamilyIds: COLLAPSED,
-      searchMatchIds: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
+      searchMatches: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
     });
     expect(row("thr_child_hit")).not.toBeNull();
     expect(row("thr_child_hit_two")).not.toBeNull();
@@ -114,7 +114,7 @@ describe("search reveals the matching child's row", () => {
   it("renders a matching grandchild and the intermediate child row above it", () => {
     renderBoard({
       collapsedFamilyIds: COLLAPSED,
-      searchMatchIds: searchSet("INC-15", [parent, childHit, childHitTwo, sibling, grandchild]),
+      searchMatches: searchSet("INC-15", [parent, childHit, childHitTwo, sibling, grandchild]),
       nestedChildrenByParent: new Map<string, readonly PluginSidebarThread[]>([
         ["thr_parent", [childHit, sibling]],
         ["thr_child_sibling", [grandchild]],
@@ -129,7 +129,7 @@ describe("search reveals the matching child's row", () => {
   it("shows a non-matching sibling with the family unfolded (allowed by the contract)", () => {
     renderBoard({
       collapsedFamilyIds: COLLAPSED,
-      searchMatchIds: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
+      searchMatches: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
     });
     expect(row("thr_child_sibling")).not.toBeNull();
   });
@@ -153,7 +153,7 @@ describe("search reveals the matching child's row", () => {
     renderBoard({
       collapsedFamilyIds: stored,
       onFamilyCollapsedChange,
-      searchMatchIds: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
+      searchMatches: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
     });
     expect(row("thr_child_hit")).not.toBeNull();
     expect(onFamilyCollapsedChange).not.toHaveBeenCalled();
@@ -164,7 +164,7 @@ describe("search reveals the matching child's row", () => {
     renderBoard({
       collapsedFamilyIds: COLLAPSED,
       hideIdleFamilyIds: new Set(["thr_parent"]),
-      searchMatchIds: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
+      searchMatches: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
     });
     expect(row("thr_child_hit")).not.toBeNull();
     // A non-matching idle sibling stays hidden by the idle filter.
@@ -179,7 +179,7 @@ describe("search reveals the matching child's row", () => {
       nestedChildrenByParent: new Map(),
       childCountByParent: new Map(),
       collapsedFamilyIds: COLLAPSED,
-      searchMatchIds: searchSet("INC-15", [parent, childHit]),
+      searchMatches: searchSet("INC-15", [parent, childHit]),
     });
     expect(dotStrip()).toBeNull();
     expect(
@@ -207,7 +207,7 @@ describe("the fold toggle tells the truth while a search reveal holds", () => {
         {...boardProps({
           collapsedFamilyIds: COLLAPSED,
           onFamilyCollapsedChange,
-          searchMatchIds: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
+          searchMatches: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
         })}
       />,
     );
@@ -238,7 +238,7 @@ describe("the fold toggle tells the truth while a search reveal holds", () => {
     view.rerender(
       <Board
         {...boardProps({
-          searchMatchIds: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
+          searchMatches: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
         })}
       />,
     );
