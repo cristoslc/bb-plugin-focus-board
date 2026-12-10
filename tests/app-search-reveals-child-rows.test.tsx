@@ -157,22 +157,23 @@ describe("search scopes a nested row to its title through the real app", () => {
     await type("alpha");
     // The parent keeps the full haystack, so it matches and stays on the board.
     expect(card("thr_parent")).not.toBeNull();
-    // Its children matched nothing of their own: the family stays folded
-    // exactly as stored instead of opening on the shared project name.
-    expect(dotStrip()).not.toBeNull();
+    // Its children matched nothing of their own, so the family renders as a
+    // leaf while the query is on: no rows, and no strip of unrelated dots.
+    expect(dotStrip()).toBeNull();
     expect(card("thr_child_hit")).toBeNull();
     expect(card("thr_child_sibling")).toBeNull();
 
     // A word from one child's own title still reveals that child.
     await type("INC-15");
     await waitFor(() => expect(card("thr_child_hit")).not.toBeNull());
+    expect(card("thr_child_sibling")).toBeNull();
   });
 
   it("a parent thread id matches the parent card, not the nested rows under it", async () => {
     await mountApp();
     await type("thr_parent");
     expect(card("thr_parent")).not.toBeNull();
-    expect(dotStrip()).not.toBeNull();
+    expect(dotStrip()).toBeNull();
     expect(card("thr_child_hit")).toBeNull();
   });
 

@@ -1183,32 +1183,52 @@ export function ThreadCardImpl({
   const coarsePointer = usePointerCoarse();
   const children = childThreads ?? [];
   // The search reveal (operator report, 2026-12-08: typing a child's ticket
-  // ref still meant expanding its parent by hand). A descendant the active
-  // query matched opens the family's rows for THIS render only — the stored
-  // fold is read, never rewritten — so the hit is visible without a click.
-  // The walk covers the one sub-tier the display depth cap allows, which is
-  // exactly the path a matching grandchild needs: its child row must show
-  // too, or the sub-row would hang under a hidden ancestor.
+  // ref still meant expanding its parent by hand; refined 2026-12-10: the
+  // family showed its misses beside the hits). A descendant the active query
+  // matched opens the family's rows for THIS render only — the stored fold is
+  // read, never rewritten — so the hit is visible without a click. The walk
+  // covers the one sub-tier the display depth cap allows, which is exactly the
+  // path a matching grandchild needs: its child row must show too, or the
+  // sub-row would hang under a hidden ancestor.
   const searchHit = (id: string): boolean => searchMatches?.has(id) === true;
   const searchHitInSubtree = (child: PluginSidebarThread): boolean =>
     searchHit(child.id) ||
     (grandchildThreadsByParent?.get(child.id) ?? []).some((sub) => searchHit(sub.id));
-  const revealSearchRows =
-    searchMatches !== undefined && children.some(searchHitInSubtree);
+  const searching = searchMatches !== undefined;
+  // Only hits show while a query is active: the matching rows, plus the
+  // ancestor row a matching sub-row hangs under, and nothing else. A family
+  // that matched nothing of its own renders no rows at all (see
+  // `childSectionDue` below), so a card the query hit on its project, branch,
+  // or chip reads as a leaf instead of showing a strip of unrelated dots.
+  const searchedChildren = searching ? children.filter(searchHitInSubtree) : children;
+  const revealSearchRows = searching && searchedChildren.length > 0;
   // Controlled when `isCollapsed` is supplied (the app persists the set);
-  // otherwise local state preserves the pre-persistence toggle behavior. A
-  // matched descendant overrides both: the hit wins over a stored fold.
+  // otherwise local state preserves the pre-persistence toggle behavior.
   const [localCollapsed, setLocalCollapsed] = useState(false);
   const storedCollapsed = isCollapsed ?? localCollapsed;
-  const collapsed = storedCollapsed && !revealSearchRows;
+  // The reveal's fold override, the operator's click DURING a search: undefined
+  // until they click, then the fold they chose, cleared the moment the reveal
+  // ends. The effective fold is the override, else `revealActive ? expanded :
+  // stored`, so an untouched fold is never written and a cleared query lands
+  // back on exactly the fold the family had before the search.
+  const [revealFold, setRevealFold] = useState<boolean | undefined>(undefined);
+  // Adjusting state during render (React's documented derived-state reset)
+  // rather than in an effect: the stale override must never reach a paint, or
+  // clearing the query flashes the clicked fold before the stored one.
+  if (!revealSearchRows && revealFold !== undefined) setRevealFold(undefined);
+  const collapsed = revealFold ?? (revealSearchRows ? false : storedCollapsed);
   // The click records the state the label names (`collapsed` is the EFFECTIVE
-  // state the chevron renders). Reading the stored fold here instead made the
-  // control lie during a reveal: a family stored folded rendered as expanded,
-  // its label said "Collapse", and the click wrote the opposite, so clearing
-  // the query left it permanently unfolded (reported in review, 2026-12-08).
+  // state the chevron renders) in BOTH places at once: the override carries the
+  // immediate result mid-reveal, and the write lands the same value in the fold
+  // the operator keeps. Reading the stored fold here made the control lie
+  // during a reveal: a family stored folded rendered as expanded, its label
+  // said "Collapse", and the click wrote the opposite, so clearing the query
+  // left it permanently unfolded (reported in review, 2026-12-08).
   const toggleCollapsed = () => {
-    if (isCollapsed === undefined) setLocalCollapsed(!collapsed);
-    else onCollapsedChange?.(!collapsed);
+    const next = !collapsed;
+    setRevealFold(revealSearchRows ? next : undefined);
+    if (isCollapsed === undefined) setLocalCollapsed(next);
+    else onCollapsedChange?.(next);
   };
   // The idle-children filter mirrors the fold's controlled/uncontrolled
   // split exactly: persisted by the app when supplied, local otherwise.
@@ -1288,16 +1308,6 @@ export function ThreadCardImpl({
   // counts children that render standalone (promoted / cross-axis).
   const hasRows = children.length > 0;
 
-  // Issue #174: with the rows folded, the family's open child still lists
-  // itself — a single row below the dot strip, so the active thread keeps an
-  // anchor in its family card. Null when the rows are unfolded (the rows
-  // list the whole family), when nothing in the family is open, or when the
-  // open thread is some other thread on the board.
-  const activeCollapsedChild =
-    collapsed && activeThreadId !== null && activeThreadId !== undefined
-      ? children.find((child) => child.id === activeThreadId) ?? null
-      : null;
-
   // The idle-children filter (issue #172): one control on the child section
   // hides every idle child in BOTH views — the expanded rows and the
   // collapsed dot strip. Non-idle states (attention, working, unread) never
@@ -1319,16 +1329,17 @@ export function ThreadCardImpl({
   // thread that wants the operator — still holds and the reveal stays
   // scoped to what the query asked for.
   const visibleChildren = hideIdle
-    ? children.filter((child) => !isIdleSubtree(child) || searchHitInSubtree(child))
-    : children;
+    ? searchedChildren.filter((child) => !isIdleSubtree(child) || searchHitInSubtree(child))
+    : searchedChildren;
   // The sub-tier's one rendering rule, shared by every consumer: the rows
   // list these members, the strip paints them, and the fold's count names
   // them — so count, rows, and dots agree by construction.
   const visibleSubsFor = (parentId: string): readonly PluginSidebarThread[] => {
     const subs = grandchildThreadsByParent?.get(parentId) ?? [];
+    const searched = searching ? subs.filter((sub) => searchHit(sub.id)) : subs;
     return hideIdle
-      ? subs.filter((sub) => !isIdleSubtree(sub) || searchHit(sub.id))
-      : subs;
+      ? searched.filter((sub) => !isIdleSubtree(sub) || searchHit(sub.id))
+      : searched;
   };
   // A hidden child's sub-rows go with it; a visible child's own idle
   // sub-rows filter out too, so the fold's count names what the section
@@ -1337,6 +1348,25 @@ export function ThreadCardImpl({
     ? visibleChildren.reduce((count, child) => count + visibleSubsFor(child.id).length, 0)
     : grandchildRowCount;
   const visibleRowCount = visibleChildren.length + visibleSubRowCount;
+
+  // While a query is active the family renders only its hits, so a card whose
+  // family matched nothing of its own reads as a leaf: no "0 child threads"
+  // label, no strip of unrelated dots, and no fold control over rows the
+  // search hid (the reveal is what opens them, not the operator).
+  const childSectionDue = hasRows && !(searching && visibleChildren.length === 0);
+
+  // Issue #174: with the rows folded, the family's open child still lists
+  // itself — a single row below the dot strip, so the active thread keeps an
+  // anchor in its family card. Null when the rows are unfolded (the rows
+  // list the whole family), when nothing in the family is open, or when the
+  // open thread is some other thread on the board. The idle filter never
+  // takes the anchor away (that promise predates search); a QUERY does, since
+  // a non-matching child is exactly what the operator asked to hide.
+  const activeCollapsedChild =
+    collapsed && activeThreadId !== null && activeThreadId !== undefined
+      ? (searching ? visibleChildren : children).find((child) => child.id === activeThreadId) ??
+        null
+      : null;
 
   // The card's own attention: a pending interaction or an unread error. A
   // nested child can no longer be the cause — attention children un-nest
@@ -1756,7 +1786,7 @@ export function ThreadCardImpl({
         // A card with a child section needs bottom padding beyond the body's
         // own 8px: the rows (or the folded strip) would otherwise sit flush
         // against the card's bottom edge.
-        hasRows && (collapsed || onOpenThread !== undefined) && "pb-3",
+        childSectionDue && (collapsed || onOpenThread !== undefined) && "pb-3",
         isActive
           ? "ring-2 ring-ring"
           : "ring-1 ring-transparent hover:ring-border",
@@ -2035,7 +2065,7 @@ export function ThreadCardImpl({
           </div>
         ) : null}
       </div>
-      {hasRows && (collapsed || onOpenThread !== undefined) ? (
+      {childSectionDue && (collapsed || onOpenThread !== undefined) ? (
         <div
           className="ml-3 mr-3 mt-1"
           data-child-thread-section=""

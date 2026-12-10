@@ -4,5 +4,15 @@ export const UNRELEASED_ITEMS: readonly { text: string; children: string[]; grou
     "text": "**A nested child row searches its own title, not its parent's project, branch, group, or chips.** Typing a project or branch name now matches the family's card alone instead of every child under it, so a reveal opens only for real hits. Parent cards and standalone cards keep the full haystack, ids included.",
     "children": [],
     "group": "Search"
+  },
+  {
+    "text": "**A search shows the matching rows and nothing else.** A family with the query on renders its hits, plus the row a matching grandchild hangs under, and a card whose family matched nothing reads as a leaf instead of showing a strip of unrelated dots.",
+    "children": [],
+    "group": "Search"
+  },
+  {
+    "text": "**The fold toggle works during a search and never moves a fold you did not touch.** Clicking the chevron mid-search collapses the rows at once, and clearing the box returns the family to the fold it had before the query. Only a click writes the stored fold.",
+    "children": [],
+    "group": "Search"
   }
 ];
