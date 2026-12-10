@@ -8,8 +8,9 @@ import {
   filterThreads,
   isStateFilterValue,
   matchesFilter,
+  matchThread,
   parseStoredStateFilter,
-  searchMatchedIds,
+  searchMatches,
   threadState,
 } from "../components/grouping";
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
@@ -342,16 +343,16 @@ describe("searchMatchedIds", () => {
     displayTitle: "Unrelated share",
   });
 
-  it("returns an empty set for an empty or blank query", () => {
-    expect(searchMatchedIds([parent, child], "").size).toBe(0);
-    expect(searchMatchedIds([parent, child], "   ").size).toBe(0);
+  it("returns an empty map for an empty or blank query", () => {
+    expect(searchMatches([parent, child], "").size).toBe(0);
+    expect(searchMatches([parent, child], "   ").size).toBe(0);
   });
 
   it("names the matching descendant and nothing else", () => {
-    expect([...searchMatchedIds([parent, child, sibling], "INC-15")]).toEqual(["thr_child"]);
+    expect([...searchMatches([parent, child, sibling], "INC-15").keys()]).toEqual(["thr_child"]);
   });
 
-  it("names a ticket-chip hit on a child", () => {
+  it("names a ticket-chip hit on a child that renders standalone", () => {
     const refsFor = (t: PluginSidebarThread) =>
       t.id === "thr_sibling"
         ? [
@@ -362,15 +363,116 @@ describe("searchMatchedIds", () => {
             },
           ]
         : [];
-    expect([...searchMatchedIds([parent, child, sibling], "proj-142", undefined, refsFor)]).toEqual([
-      "thr_sibling",
-    ]);
+    // The child's parent is not in the visible set, so the child renders as
+    // its own card and keeps the full haystack (the scope rule below).
+    expect([
+      ...searchMatches([child, sibling], "proj-142", undefined, undefined, refsFor).keys(),
+    ]).toEqual(["thr_sibling"]);
   });
 
   it("names every matching member, parents and children alike", () => {
     expect(
-      [...searchMatchedIds([parent, child, sibling], "orchestrator")],
+      [...searchMatches([parent, child, sibling], "orchestrator").keys()],
     ).toEqual(["thr_parent"]);
+  });
+});
+
+describe("search scope: a nested row searches its title alone", () => {
+  // The operator's ruling (2026-12-10): on a card that renders as a row under
+  // a visible parent, the project, branch, group, and parent id are the PARENT
+  // card's fields, printed one line above. Typing one used to match every
+  // child, open the whole family, and mark nothing meaningful. The scope comes
+  // from the nesting the board rendered, passed in as `nestedRowIds`.
+  const projectNameFor = (projectId: string) => (projectId === "proj_a" ? "Alpha" : "");
+  const groupNameFor = (t: PluginSidebarThread) => (t.id === "thr_child" ? "Search epic" : "");
+  const refsFor = () => [
+    {
+      raw: "PROJ-142",
+      tracker: "external" as const,
+      href: "https://tracker.example.com/PROJ-142",
+    },
+  ];
+  const branched = (id: string, parentThreadId: string | null) =>
+    thread({
+      id,
+      parentThreadId,
+      projectId: "proj_a",
+      displayTitle: "Unrelated share",
+      environment: {
+        id: `env_${id}`,
+        name: "checkout",
+        branchName: "feat/walnut-rank",
+        path: null,
+        isWorktree: true,
+        providerId: null,
+        workspaceDisplayKind: null,
+      },
+    });
+  const parent = branched("thr_parent", null);
+  const child = branched("thr_child", "thr_parent");
+
+  it("does not match a nested row on its parent's project name", () => {
+    expect(matchThread(parent, "alpha", "full", projectNameFor)).not.toBeNull();
+    expect(matchThread(child, "alpha", "full", projectNameFor)).not.toBeNull();
+    expect(matchThread(child, "alpha", "title", projectNameFor)).toBeNull();
+  });
+
+  it("does not match a nested row on the family's branch", () => {
+    expect(matchThread(child, "walnut", "title")).toBeNull();
+    expect(matchThread(child, "walnut", "full")).not.toBeNull();
+  });
+
+  it("does not match a nested row on the family's feature group", () => {
+    expect(matchThread(child, "epic", "full", undefined, undefined, groupNameFor)).not.toBeNull();
+    expect(
+      matchThread(child, "epic", "title", undefined, undefined, groupNameFor),
+    ).toBeNull();
+  });
+
+  it("does not match a nested row on its parent's thread id", () => {
+    expect(matchThread(child, "thr_parent", "full")).not.toBeNull();
+    expect(matchThread(child, "thr_parent", "title")).toBeNull();
+  });
+
+  it("does not match a nested row on a chip the whole family shares", () => {
+    expect(matchThread(child, "proj-142", "full", undefined, refsFor)).not.toBeNull();
+    expect(matchThread(child, "proj-142", "title", undefined, refsFor)).toBeNull();
+  });
+
+  it("still matches a nested row on a word in its own title", () => {
+    const titled = thread({
+      id: "thr_child",
+      parentThreadId: "thr_parent",
+      displayTitle: "Fix the INC-15 crash",
+    });
+    expect(matchThread(titled, "inc-15", "title")?.titleRanges).toEqual([[8, 14]]);
+  });
+
+  it("keeps the full haystack for a child whose parent is not on the board", () => {
+    // The scope comes from the nesting verdict, not from `parentThreadId`: a
+    // child whose parent was filtered out or promoted renders its own card,
+    // which prints its own project, so it still matches on it.
+    const orphaned = branched("thr_orphan", "thr_gone");
+    expect(matchThread(orphaned, "alpha", "full", projectNameFor)).not.toBeNull();
+  });
+
+  it("applies the identical scope in searchMatches that it applies in matchThread", () => {
+    const nested = new Set(["thr_child"]);
+    const matches = searchMatches([parent, child], "alpha", nested, projectNameFor);
+    // The parent keeps the full haystack; the nested row is title-only.
+    expect([...matches.keys()]).toEqual(["thr_parent"]);
+    // Without the nesting verdict every thread keeps the full haystack, and
+    // that is exactly what the pre-scope board did.
+    expect([...searchMatches([parent, child], "alpha", undefined, projectNameFor).keys()]).toEqual([
+      "thr_parent",
+      "thr_child",
+    ]);
+  });
+
+  it("reports the title ranges for a title hit and none for an id hit", () => {
+    const titled = thread({ id: "thr_hit", displayTitle: "Fix the login bug" });
+    expect(searchMatches([titled], "login").get("thr_hit")?.titleRanges).toEqual([[8, 13]]);
+    expect(searchMatches([titled], "thr_hit").get("thr_hit")?.titleRanges).toEqual([]);
   });
 });
 
@@ -465,6 +567,62 @@ describe("matchesFilter — every id on the thread is searchable", () => {
     expect(matchesFilter(bare, "thr_bare")).toBe(true);
     expect(matchesFilter(bare, "proj_a")).toBe(true);
     expect(matchesFilter(bare, "env_")).toBe(false);
+  });
+});
+
+describe("search is fuzzy on text and literal on ids", () => {
+  // Requirement 4 (2026-12-10): "Focus Board" should find "Focus x Board".
+  // The rule and its floor live in lib/search-match (tested directly); these
+  // cases pin the thread-level wiring: text surfaces are fuzzy, ids are not.
+  it("matches a card titled Focus x Board for the query Focus Board", () => {
+    const card = thread({ id: "thr_fb", displayTitle: "Focus x Board" });
+    expect(matchThread(card, "Focus Board")?.titleRanges).toEqual([
+      [0, 5],
+      [8, 13],
+    ]);
+  });
+
+  it("finds a title hit the old literal search missed", () => {
+    const card = thread({ id: "thr_fb", displayTitle: "Focus x Board" });
+    // The literal whole-string search could never reach this card.
+    expect(matchesFilter(card, "Focus Board")).toBe(true);
+  });
+
+  it("still refuses letters out of order and a gap past the limit", () => {
+    const card = thread({ id: "thr_fb", displayTitle: "Focus x Board" });
+    expect(matchesFilter(card, "Board Focus")).toBe(true); // tokens, any order
+    expect(matchesFilter(card, "boadr")).toBe(false); // out of order
+    expect(matchesFilter(card, "F---------ocus")).toBe(false); // gap too wide
+  });
+
+  it("keeps a pasted id literal: a near-miss id never fuzzy-matches", () => {
+    const card = thread({ id: "thr_3q36fw67sr", displayTitle: "Unrelated share" });
+    expect(matchesFilter(card, "thr_3q36fw67sr")).toBe(true);
+    // One character off: no literal hit, and ids get no fuzzy fallback.
+    expect(matchesFilter(card, "thr_3q36fw67sx")).toBe(false);
+    // The same letters with the underscore dropped are not the id either.
+    expect(matchesFilter(card, "thr3q36fw67sr")).toBe(false);
+  });
+
+  it("keeps a ticket ref literal: #38 does not fuzzy-match a #58 chip", () => {
+    const card = thread({ id: "thr_plain", displayTitle: "Ship the login fix" });
+    const refsFor = () => [
+      { raw: "#58", tracker: "github" as const, number: 58, href: "https://github.com/o/r/issues/58" },
+    ];
+    expect(matchesFilter(card, "#58", undefined, refsFor)).toBe(true);
+    expect(matchesFilter(card, "#38", undefined, refsFor)).toBe(false);
+  });
+
+  it("applies the same fuzzy rule to a nested row's title-only scope", () => {
+    const child = thread({
+      id: "thr_child",
+      parentThreadId: "thr_parent",
+      displayTitle: "Focus x Board",
+    });
+    expect(matchThread(child, "Focus Board", "title")?.titleRanges).toEqual([
+      [0, 5],
+      [8, 13],
+    ]);
   });
 });
 

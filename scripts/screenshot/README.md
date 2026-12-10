@@ -176,6 +176,14 @@ host app involved.
   Run the vite harness first (same as above), then
   `HARNESS_URL=... node scripts/screenshot/capture-toolbar-tint.mjs`;
   honors the same `CHROME_PATH` and `HARNESS_URL` overrides.
+- `capture-search-redesign.mjs` — the search work's three stills (issue
+  #564): a stored-folded family revealed by a hit on one child with its
+  siblings absent and the run marked, a fuzzy query (`Focus Brd`) matching a
+  title the literal search could not, and the same board with the box
+  cleared and the fold exactly as stored. Artifacts land in
+  `docs/uat/search-redesign/` (a board frame and a card clip per step plus
+  `evidence.json`). Run the vite harness first; honors `CHROME_PATH` and
+  `HARNESS_URL`.
 
 - `capture-family-zoom-gif.mjs` — the README's animated "Zoom to family"
   GIF: loads the demo board with the zoom fixture (`?demo=1&zoomfamily=1`;

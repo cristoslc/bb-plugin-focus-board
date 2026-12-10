@@ -9,6 +9,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+#### Search
+
+- **A nested child row searches its own title, not its parent's project, branch, group, or chips.** Typing a project or branch name now matches the family's card alone instead of every child under it, so a reveal opens only for real hits. Parent cards and standalone cards keep the full haystack, ids included.
+
+- **A search shows the matching rows and nothing else.** A family with the query on renders its hits, plus the row a matching grandchild hangs under, and a card whose family matched nothing reads as a leaf instead of showing a strip of unrelated dots.
+
+- **The fold toggle works during a search and never moves a fold you did not touch.** Clicking the chevron mid-search collapses the rows at once, and clearing the box returns the family to the fold it had before the query. Only a click writes the stored fold.
+
+- **Search underlines the characters it matched.** Parent titles and nested row titles mark the run, and the mark comes from the same match that decided the hit, so it can never disagree with the rows a search opens. Chip labels, project names, and branch text are not marked yet.
+
+- **Search is fuzzy on text and still literal on ids.** `Focus Board` finds a card titled `Focus x Board`, and a word may span a typo-sized gap. A gap past a few characters, letters out of order, or a hit inside a word for a long query stays a miss, and a pasted thread id or ticket ref never fuzzy-matches.
+
 ### Fixed
 
 ## [1.8.8] - 2026-12-09

@@ -75,6 +75,24 @@ function fixtureThreads() {
       lastReadAt: now - 3 * HOUR,
       createdAt: 0,
     },
+    {
+      // A root card whose title is the fuzzy case: the query's words are there,
+      // the exact phrase is not.
+      id: "thr_focus_board",
+      projectId: "proj_a",
+      providerId: "pi",
+      status: "idle",
+      isUnread: false,
+      isPinned: false,
+      isArchived: false,
+      isHidden: false,
+      parentThreadId: null,
+      hasPendingInteraction: false,
+      updatedAt: now - 4 * HOUR,
+      displayTitle: "Focus x Board",
+      lastReadAt: now - 4 * HOUR,
+      createdAt: 0,
+    },
   ];
 }
 
@@ -97,13 +115,13 @@ function dotStrip(): Element | null {
   return document.querySelector("[data-child-thread-dots]");
 }
 
-async function mountApp(): Promise<void> {
+async function mountApp({ folded = true }: { folded?: boolean } = {}): Promise<void> {
   const Component = registeredNavPanel.component;
   if (Component === undefined) throw new Error("app-fake-sdk: no nav panel registered");
   render(<Component subPath="" />);
   await waitFor(() => {
     if (card("thr_parent") === null) throw new Error("board not mounted yet");
-    if (dotStrip() === null) throw new Error("stored fold not applied yet");
+    if (folded && dotStrip() === null) throw new Error("stored fold not applied yet");
   });
 }
 
@@ -138,5 +156,96 @@ describe("search surfaces a matching child through the stored fold", () => {
     fireEvent.change(screen.getByLabelText("Search threads"), { target: { value: "" } });
     await waitFor(() => expect(dotStrip()).not.toBeNull());
     expect(card("thr_child_hit")).toBeNull();
+  });
+});
+
+describe("search scopes a nested row to its title through the real app", () => {
+  // Every fixture thread is in project Alpha, so a project-name query is the
+  // exact shape of the bug: it belongs to the parent card, not to each row.
+  async function type(value: string): Promise<void> {
+    fireEvent.change(screen.getByLabelText("Search threads"), { target: { value } });
+    // Let the one-pass match map and the keep pass land.
+    await waitFor(() => {
+      if (card("thr_parent") === null) throw new Error("parent card missing");
+    });
+  }
+
+  it("a project name matches the parent card, not the nested rows under it", async () => {
+    await mountApp();
+    await type("alpha");
+    // The parent keeps the full haystack, so it matches and stays on the board.
+    expect(card("thr_parent")).not.toBeNull();
+    // Its children matched nothing of their own, so the family renders as a
+    // leaf while the query is on: no rows, and no strip of unrelated dots.
+    expect(dotStrip()).toBeNull();
+    expect(card("thr_child_hit")).toBeNull();
+    expect(card("thr_child_sibling")).toBeNull();
+
+    // A word from one child's own title still reveals that child.
+    await type("INC-15");
+    await waitFor(() => expect(card("thr_child_hit")).not.toBeNull());
+    expect(card("thr_child_sibling")).toBeNull();
+  });
+
+  it("a parent thread id matches the parent card, not the nested rows under it", async () => {
+    await mountApp();
+    await type("thr_parent");
+    expect(card("thr_parent")).not.toBeNull();
+    expect(dotStrip()).toBeNull();
+    expect(card("thr_child_hit")).toBeNull();
+  });
+
+  it("keeps the whole haystack on a flat board, where nothing renders as a row", async () => {
+    // Nesting off: every thread is its own card, so every card carries its own
+    // ids and project and keeps the full haystack (requirement 1 does not
+    // apply). The child's card matches on its parent's id here.
+    window.localStorage.setItem("focus-board:nestChildren", "off");
+    await mountApp({ folded: false });
+    await type("thr_parent");
+    expect(card("thr_parent")).not.toBeNull();
+    expect(card("thr_child_hit")).not.toBeNull();
+    expect(dotStrip()).toBeNull();
+  });
+});
+
+describe("the matched run is marked through the real app", () => {
+  // The mark has to come from the search's own matcher: a highlighter that
+  // recomputes the match drifts from the predicate. This drives the real
+  // toolbar, so the ranges are the ones the app's map produced.
+  it("marks the matched run in the child row's title and clears it with the query", async () => {
+    const Component = registeredNavPanel.component;
+    if (Component === undefined) throw new Error("app-fake-sdk: no nav panel registered");
+    render(<Component subPath="" />);
+    await waitFor(() => expect(card("thr_parent")).not.toBeNull());
+
+    fireEvent.change(screen.getByLabelText("Search threads"), { target: { value: "INC-15" } });
+    await waitFor(() => {
+      const mark = card("thr_child_hit")?.querySelector("[data-search-hit]");
+      if (mark === null || mark === undefined) throw new Error("no mark yet");
+      expect(mark.textContent).toBe("INC-15");
+    });
+    // The title still reads whole around the mark.
+    expect(card("thr_child_hit")?.textContent).toContain("Fix INC-15 crash");
+
+    fireEvent.change(screen.getByLabelText("Search threads"), { target: { value: "" } });
+    await waitFor(() => expect(document.querySelector("[data-search-hit]")).toBeNull());
+  });
+
+  it("marks both words of a fuzzy phrase hit the literal search would have missed", async () => {
+    const Component = registeredNavPanel.component;
+    if (Component === undefined) throw new Error("app-fake-sdk: no nav panel registered");
+    render(<Component subPath="" />);
+    await waitFor(() => expect(card("thr_focus_board")).not.toBeNull());
+
+    fireEvent.change(screen.getByLabelText("Search threads"), {
+      target: { value: "Focus Board" },
+    });
+    await waitFor(() => {
+      const marks = card("thr_focus_board")?.querySelectorAll("[data-search-hit]");
+      if (marks === undefined || marks.length === 0) throw new Error("no mark yet");
+      expect([...marks].map((node) => node.textContent)).toEqual(["Focus", "Board"]);
+    });
+    // The card survived the search, which the old literal predicate could not do.
+    expect(card("thr_focus_board")).not.toBeNull();
   });
 });

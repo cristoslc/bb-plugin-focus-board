@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
-import type { BoardColumn, GroupBy, LaneHideOutcome } from "./grouping";
+import type { BoardColumn, GroupBy, LaneHideOutcome, SearchResults } from "./grouping";
 import { THREAD_STATE_LABELS, threadState } from "./grouping";
 import {
   sweepColumnKind,
@@ -399,12 +399,13 @@ interface BoardProps {
   /** Reports a family card's idle-filter gesture (fold key, hidden state). */
   onFamilyHideIdleChange?: (parentId: string, hide: boolean) => void;
   /**
-   * The thread ids the toolbar's active search matched; absent while the
-   * query box is empty. A family card with a matched descendant opens its
-   * rows for this render only, so the hit is visible without expanding the
-   * family by hand; the stored `collapsedFamilyIds` set is never written.
+   * The toolbar's active search matches, by thread id; absent while the query
+   * box is empty. A family card with a matched descendant opens its rows for
+   * this render only, so the hit is visible without expanding the family by
+   * hand; the stored `collapsedFamilyIds` set is never written. Each entry's
+   * `titleRanges` marks the run the query landed on.
    */
-  searchMatchIds?: ReadonlySet<string>;
+  searchMatches?: SearchResults;
   /**
    * The lane menu's bulk form of the two per-card controls above: fold or
    * unfold every family in one lane, or hide/show their idle children, in ONE
@@ -725,7 +726,7 @@ function BoardBase({
   onFamilyCollapsedChange,
   hideIdleFamilyIds,
   onFamilyHideIdleChange,
-  searchMatchIds,
+  searchMatches,
   collapsedGroupIds,
   onGroupCollapsedChange,
   projectNameFor,
@@ -2673,7 +2674,7 @@ function BoardBase({
           onFamilyCollapsedChange={onFamilyCollapsedChange}
           hideIdleFamilyIds={hideIdleFamilyIds}
           onFamilyHideIdleChange={onFamilyHideIdleChange}
-          searchMatchIds={searchMatchIds}
+          searchMatches={searchMatches}
           projectNameFor={projectNameFor}
           repoBaseFor={repoBaseFor}
           statusFor={statusFor}
@@ -4237,7 +4238,7 @@ function BoardBase({
                           onHideIdleChildrenChange={(hide) =>
                             onFamilyHideIdleChange?.(cardFoldKey, hide)
                           }
-                          searchMatchIds={searchMatchIds}
+                          searchMatches={searchMatches}
                           snoozeFor={snoozeFor}
                           pulseRateFor={pulseRateFor}
                           doneIds={doneIds}

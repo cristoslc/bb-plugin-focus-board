@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import { Board } from "../components/board";
-import { buildColumns, searchMatchedIds } from "../components/grouping";
+import { buildColumns, searchMatches, type SearchResults } from "../components/grouping";
 import { thread } from "./thread-fixture";
 
 const NOW = 10_000_000;
@@ -74,8 +74,8 @@ function renderBoard(overrides: Partial<BoardProps> = {}) {
 /** The fold the family is stored with: the board must reveal past it. */
 const COLLAPSED = new Set<string>(["thr_parent"]);
 
-function searchSet(query: string, threads: readonly PluginSidebarThread[]): ReadonlySet<string> {
-  return searchMatchedIds(threads, query);
+function searchSet(query: string, threads: readonly PluginSidebarThread[]): SearchResults {
+  return searchMatches(threads, query);
 }
 
 function row(id: string): HTMLElement | null {
@@ -92,7 +92,7 @@ describe("search reveals the matching child's row", () => {
   it("renders the matching child row with the query typed, and folds it back when cleared", () => {
     const { unmount } = renderBoard({
       collapsedFamilyIds: COLLAPSED,
-      searchMatchIds: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
+      searchMatches: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
     });
     expect(row("thr_child_hit")).not.toBeNull();
 
@@ -105,7 +105,7 @@ describe("search reveals the matching child's row", () => {
   it("renders every matching child when several match", () => {
     renderBoard({
       collapsedFamilyIds: COLLAPSED,
-      searchMatchIds: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
+      searchMatches: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
     });
     expect(row("thr_child_hit")).not.toBeNull();
     expect(row("thr_child_hit_two")).not.toBeNull();
@@ -114,7 +114,7 @@ describe("search reveals the matching child's row", () => {
   it("renders a matching grandchild and the intermediate child row above it", () => {
     renderBoard({
       collapsedFamilyIds: COLLAPSED,
-      searchMatchIds: searchSet("INC-15", [parent, childHit, childHitTwo, sibling, grandchild]),
+      searchMatches: searchSet("INC-15", [parent, childHit, childHitTwo, sibling, grandchild]),
       nestedChildrenByParent: new Map<string, readonly PluginSidebarThread[]>([
         ["thr_parent", [childHit, sibling]],
         ["thr_child_sibling", [grandchild]],
@@ -126,12 +126,28 @@ describe("search reveals the matching child's row", () => {
     expect(row("thr_grandchild")).not.toBeNull();
   });
 
-  it("shows a non-matching sibling with the family unfolded (allowed by the contract)", () => {
+  it("renders no non-matching sibling while the query is active", () => {
+    // Requirement 2 (2026-12-10): a family with the query on renders its hits
+    // and nothing else. The old contract kept the misses on screen, dimmed.
     renderBoard({
       collapsedFamilyIds: COLLAPSED,
-      searchMatchIds: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
+      searchMatches: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
     });
-    expect(row("thr_child_sibling")).not.toBeNull();
+    expect(row("thr_child_hit")).not.toBeNull();
+    expect(row("thr_child_sibling")).toBeNull();
+  });
+
+  it("renders a card as a leaf when its family matched nothing of its own", () => {
+    // The parent matched on a field only it carries, so none of its children is
+    // a hit: no rows, and no strip of unrelated dots either.
+    renderBoard({
+      collapsedFamilyIds: new Set<string>(),
+      searchMatches: searchSet("orchestrator", [parent, childHit, childHitTwo, sibling]),
+    });
+    expect(row("thr_parent")).not.toBeNull();
+    expect(dotStrip()).toBeNull();
+    expect(document.querySelector("[data-child-threads-toggle]")).toBeNull();
+    expect(row("thr_child_hit")).toBeNull();
   });
 
   it("leaves the empty-query board exactly as it was: folded, no write", () => {
@@ -153,7 +169,7 @@ describe("search reveals the matching child's row", () => {
     renderBoard({
       collapsedFamilyIds: stored,
       onFamilyCollapsedChange,
-      searchMatchIds: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
+      searchMatches: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
     });
     expect(row("thr_child_hit")).not.toBeNull();
     expect(onFamilyCollapsedChange).not.toHaveBeenCalled();
@@ -164,7 +180,7 @@ describe("search reveals the matching child's row", () => {
     renderBoard({
       collapsedFamilyIds: COLLAPSED,
       hideIdleFamilyIds: new Set(["thr_parent"]),
-      searchMatchIds: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
+      searchMatches: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
     });
     expect(row("thr_child_hit")).not.toBeNull();
     // A non-matching idle sibling stays hidden by the idle filter.
@@ -179,12 +195,72 @@ describe("search reveals the matching child's row", () => {
       nestedChildrenByParent: new Map(),
       childCountByParent: new Map(),
       collapsedFamilyIds: COLLAPSED,
-      searchMatchIds: searchSet("INC-15", [parent, childHit]),
+      searchMatches: searchSet("INC-15", [parent, childHit]),
     });
     expect(dotStrip()).toBeNull();
     expect(
       document.querySelector('[data-thread-card="thr_child_hit"]'),
     ).not.toBeNull();
+  });
+});
+
+describe("the matched run is marked in the title", () => {
+  // Requirement 3 (2026-12-10): the characters the query matched carry a rule
+  // under them. The ranges come from the same match map that decided the hit,
+  // so a mark can never disagree with the reveal.
+  function marks(): HTMLElement[] {
+    return [...document.querySelectorAll<HTMLElement>("[data-search-hit]")];
+  }
+
+  it("marks exactly the matched run inside the matching child row's title", () => {
+    renderBoard({
+      collapsedFamilyIds: COLLAPSED,
+      searchMatches: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
+    });
+    // Both matching rows mark their own run, from the map the reveal read.
+    const marked = marks().map((node) => node.textContent);
+    expect(marked).toEqual(["INC-15", "INC-15"]);
+    expect(row("thr_child_hit")?.textContent).toContain("Fix INC-15 crash");
+  });
+
+  it("marks the parent card's own title when the query hit it", () => {
+    renderBoard({
+      collapsedFamilyIds: new Set<string>(),
+      searchMatches: searchSet("orchestrator", [parent, childHit, childHitTwo, sibling]),
+    });
+    const card = document.querySelector('[data-thread-card="thr_parent"]');
+    const marked = [...(card?.querySelectorAll("[data-search-hit]") ?? [])].map(
+      (node) => node.textContent,
+    );
+    expect(marked).toEqual(["orchestrator"]);
+  });
+
+  it("leaves an unmatched card unmarked", () => {
+    // A family kept on the board by a chip hit on one child leaves the other
+    // rows' titles alone, and the query box's own text is never marked.
+    renderBoard({
+      collapsedFamilyIds: new Set<string>(),
+      searchMatches: searchSet("thr_child_hit", [parent, childHit, childHitTwo, sibling]),
+    });
+    expect(marks().map((node) => node.textContent)).toEqual([]);
+  });
+
+  it("keeps the mark legible on a dimmed card: a rule under the text, never a fill", () => {
+    // The dimmed family member's whole card fades through opacity, so the
+    // marked text and its rule dim together instead of the mark glowing over
+    // faded text. A filled block would out-shout the title it marks.
+    renderBoard({
+      collapsedFamilyIds: new Set<string>(),
+      dimmedIds: new Set<string>(["thr_parent"]),
+      searchMatches: searchSet("orchestrator", [parent, childHit, childHitTwo, sibling]),
+    });
+    const card = document.querySelector('[data-thread-card="thr_parent"]');
+    expect(card?.className).toContain("opacity-50");
+    const mark = marks()[0];
+    expect(mark).toBeDefined();
+    expect(mark.className).toContain("bg-transparent");
+    expect(mark.className).toContain("text-inherit");
+    expect(mark.className).toContain("underline");
   });
 });
 
@@ -194,20 +270,26 @@ describe("the fold toggle tells the truth while a search reveal holds", () => {
   // opposite of the label (stored folded → write expanded), so the operator
   // saw nothing move and cleared the query into a permanently unfolded
   // family. The click must record what the label names.
+  //
+  // Requirement 2 (2026-12-10) went further: the click must ALSO act, at
+  // once, mid-reveal. The reveal used to win every render, so the operator's
+  // click on a chevron reading "Collapse subthreads" left the rows open (the
+  // old assertion here said so). The fold is now the reveal's override, so
+  // label, click, immediate result, and stored value agree on every path.
   function foldToggle(): HTMLElement {
     const button = document.querySelector("[data-child-threads-toggle]");
     if (!(button instanceof HTMLElement)) throw new Error("missing child-section toggle");
     return button;
   }
 
-  it("records the fold its label names, so clearing the query leaves the family folded (controlled)", () => {
+  it("collapses at once and records the fold its label named (controlled)", () => {
     const onFamilyCollapsedChange = vi.fn();
     const view = render(
       <Board
         {...boardProps({
           collapsedFamilyIds: COLLAPSED,
           onFamilyCollapsedChange,
-          searchMatchIds: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
+          searchMatches: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
         })}
       />,
     );
@@ -215,6 +297,9 @@ describe("the fold toggle tells the truth while a search reveal holds", () => {
     expect(foldToggle().getAttribute("aria-label")).toBe("Collapse subthreads");
 
     fireEvent.click(foldToggle());
+    // The click's own result lands inside this reveal, not after it.
+    expect(row("thr_child_hit")).toBeNull();
+    expect(foldToggle().getAttribute("aria-label")).toBe("Expand subthreads");
     // The write follows the label: this family stays folded.
     expect(onFamilyCollapsedChange).toHaveBeenCalledTimes(1);
     const [parentId, nextCollapsed] = onFamilyCollapsedChange.mock.calls[0];
@@ -230,6 +315,35 @@ describe("the fold toggle tells the truth while a search reveal holds", () => {
     expect(dotStrip()).not.toBeNull();
   });
 
+  it("opens the rows again on a second click during the reveal (controlled)", () => {
+    const onFamilyCollapsedChange = vi.fn();
+    const view = render(
+      <Board
+        {...boardProps({
+          collapsedFamilyIds: COLLAPSED,
+          onFamilyCollapsedChange,
+          searchMatches: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
+        })}
+      />,
+    );
+    fireEvent.click(foldToggle());
+    expect(row("thr_child_hit")).toBeNull();
+
+    view.rerender(
+      <Board
+        {...boardProps({
+          collapsedFamilyIds: new Set<string>(["thr_parent"]),
+          onFamilyCollapsedChange,
+          searchMatches: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
+        })}
+      />,
+    );
+    fireEvent.click(foldToggle());
+    expect(row("thr_child_hit")).not.toBeNull();
+    expect(foldToggle().getAttribute("aria-label")).toBe("Collapse subthreads");
+    expect(onFamilyCollapsedChange.mock.calls[1]).toEqual(["thr_parent", false]);
+  });
+
   it("keeps the family folded after a reveal toggle on the uncontrolled path", () => {
     const view = render(<Board {...boardProps()} />);
     // Fold it by hand, then type a query that reveals the hit.
@@ -238,20 +352,88 @@ describe("the fold toggle tells the truth while a search reveal holds", () => {
     view.rerender(
       <Board
         {...boardProps({
-          searchMatchIds: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
+          searchMatches: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
         })}
       />,
     );
     expect(row("thr_child_hit")).not.toBeNull();
     expect(foldToggle().getAttribute("aria-label")).toBe("Collapse subthreads");
 
-    // The click writes the fold the label names; the reveal still wins now.
+    // The click collapses the reveal immediately, and writes the same fold.
     fireEvent.click(foldToggle());
-    expect(row("thr_child_hit")).not.toBeNull();
+    expect(row("thr_child_hit")).toBeNull();
+    expect(dotStrip()).not.toBeNull();
 
-    // Clearing the query must land on the folded state, not an unfolded one.
+    // Clearing the query lands on the folded state the click chose.
     view.rerender(<Board {...boardProps()} />);
     expect(row("thr_child_hit")).toBeNull();
     expect(dotStrip()).not.toBeNull();
+  });
+
+  it("restores an untouched stored fold when the query clears, with no write", () => {
+    // The operator never clicked: the reveal's open was render-only, so the
+    // cleared board is the board they left.
+    const onFamilyCollapsedChange = vi.fn();
+    const view = render(
+      <Board
+        {...boardProps({
+          collapsedFamilyIds: COLLAPSED,
+          onFamilyCollapsedChange,
+          searchMatches: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
+        })}
+      />,
+    );
+    expect(row("thr_child_hit")).not.toBeNull();
+
+    view.rerender(
+      <Board
+        {...boardProps({ collapsedFamilyIds: COLLAPSED, onFamilyCollapsedChange })}
+      />,
+    );
+    expect(row("thr_child_hit")).toBeNull();
+    expect(dotStrip()).not.toBeNull();
+    expect(onFamilyCollapsedChange).not.toHaveBeenCalled();
+  });
+
+  it("a click during a reveal persists on the controlled path after the query clears", () => {
+    // Opening a stored-folded family by hand DURING a reveal must survive the
+    // clear: the click is the operator's choice, not a render-only reveal.
+    const onFamilyCollapsedChange = vi.fn();
+    const revealed = searchSet("INC-15", [parent, childHit, childHitTwo, sibling]);
+    const view = render(
+      <Board
+        {...boardProps({
+          collapsedFamilyIds: new Set<string>(),
+          onFamilyCollapsedChange,
+          searchMatches: revealed,
+        })}
+      />,
+    );
+    expect(row("thr_child_hit")).not.toBeNull();
+    // Collapse, then expand again: the last click is the stored fold.
+    fireEvent.click(foldToggle());
+    expect(onFamilyCollapsedChange.mock.calls[0]).toEqual(["thr_parent", true]);
+    view.rerender(
+      <Board
+        {...boardProps({
+          collapsedFamilyIds: new Set<string>(["thr_parent"]),
+          onFamilyCollapsedChange,
+          searchMatches: revealed,
+        })}
+      />,
+    );
+    fireEvent.click(foldToggle());
+    expect(onFamilyCollapsedChange.mock.calls[1]).toEqual(["thr_parent", false]);
+
+    view.rerender(
+      <Board
+        {...boardProps({
+          collapsedFamilyIds: new Set<string>(),
+          onFamilyCollapsedChange,
+        })}
+      />,
+    );
+    expect(row("thr_child_hit")).not.toBeNull();
+    expect(dotStrip()).toBeNull();
   });
 });

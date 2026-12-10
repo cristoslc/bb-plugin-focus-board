@@ -61,7 +61,7 @@ import {
   matchesFilter,
   NO_GROUP_BUCKET,
   parseStoredStateFilter,
-  searchMatchedIds,
+  searchMatches,
   threadState,
 } from "./components/grouping";
 import { staleErrorAckIds } from "./lib/error-ack-metadata";
@@ -75,6 +75,7 @@ import {
   filterFamilies,
   filterIndividually,
   assembleBoard,
+  nestedRowIds,
 } from "./components/nesting";
 import { buildParentLanes, laneRowThreads } from "./components/parent-lanes";
 import type { ParentLane } from "./components/parent-lanes";
@@ -283,6 +284,10 @@ const PANEL_PATH = "board";
 /** The nesting map when there is none (flat board, parent grouping): a stable
  *  empty, so the auto-expand effect's inputs never churn identity per render. */
 const EMPTY_NESTED: ReadonlyMap<string, readonly PluginSidebarThread[]> = new Map();
+
+/** No thread renders as a nested row: a stable empty for the search's scope
+ *  (flat board, the Parent grouping), so the match map's inputs never churn. */
+const EMPTY_ID_SET: ReadonlySet<string> = new Set<string>();
 
 /** No natural-lane capture: the attention freeze owns the pane's pin now, so
  *  app passes a stable empty to assembleBoard's legacy frozenColumns param. */
@@ -2326,13 +2331,6 @@ function BoardPage({ subPath }: { subPath: string }) {
     () => new Map<string, string>(Object.entries(groupAssignments)),
     [groupAssignments],
   );
-  const familyFiltered = useMemo(
-    () =>
-      nestChildren || groupBy === "parent"
-        ? filterFamilies(nonHiddenThreads, familyIndex, filter, search.trim(), projectNameFor, ticketRefsFor, groupNameFor, groupsByThread, Date.now(), errorAckIds)
-        : filterIndividually(nonHiddenThreads, filter, search.trim(), projectNameFor, ticketRefsFor, groupNameFor, groupsByThread, Date.now(), errorAckIds),
-    [nestChildren, groupBy, nonHiddenThreads, familyIndex, filter, search, projectNameFor, ticketRefsFor, groupNameFor, groupsByThread, errorAckIds],
-  );
   // The feature-group plan (issue #86's split default): which groups render
   // a box, and each member's box identity. The plan claims NO lane —
   // members render where their own data places them, and the frame wraps
@@ -2384,6 +2382,91 @@ function BoardPage({ subPath }: { subPath: string }) {
       ),
     [liveThreads, groupsByThread, groupContext, groupBy],
   );
+  // One filter shape for both passes: family-first when nesting is on (or the
+  // Parent grouping, which always keeps a family whole), per-thread otherwise.
+  const familyFirst = nestChildren || groupBy === "parent";
+  const isParentGroupBy = groupBy === "parent";
+  // The no-query keep pass. Its only job is the board the search box does not
+  // touch: what renders, and therefore which threads render as NESTED ROWS
+  // (the search's scope, `nestedRowScope` below). Nothing in it reads the
+  // query, so typing never recomputes it.
+  const unsearchedFiltered = useMemo(
+    () =>
+      familyFirst
+        ? filterFamilies(nonHiddenThreads, familyIndex, filter, "", projectNameFor, ticketRefsFor, groupNameFor, groupsByThread, Date.now(), errorAckIds)
+        : filterIndividually(nonHiddenThreads, filter, "", projectNameFor, ticketRefsFor, groupNameFor, groupsByThread, Date.now(), errorAckIds),
+    [familyFirst, nonHiddenThreads, familyIndex, filter, projectNameFor, ticketRefsFor, groupNameFor, groupsByThread, errorAckIds],
+  );
+  // buildColumns → nestUnderParents, in one builder the two passes share. The
+  // nesting result's map (not the raw family index) drives which children
+  // render as nested rows, so a promoted or cross-axis child appears only as
+  // its standalone card — never both standalone AND nested.
+  // `doneChildrenByParent` drives the Done projection cards. The chip counts
+  // come from the assembly too, counted per card's own space (live children on
+  // a live card; done rows on a Done card). With nesting OFF the board is
+  // flat: no rows, no chips.
+  const buildAssembly = useCallback(
+    (threads: readonly PluginSidebarThread[]) =>
+      isParentGroupBy
+        ? null
+        : assembleBoard(threads, groupBy, groupContext, EMPTY_FROZEN_COLUMNS, doneIds, Date.now(), {
+            nestingEnabled: nestChildren,
+            ranks,
+            laneOrderDirections,
+            doneTimes,
+            attentionFreeze: compileAttentionFreezes([
+              ...(paneCapture !== null && paneCapture.view === groupBy ? [paneCapture] : []),
+              ...[...hoverCapturesRef.current.values()].filter((capture) => capture.view === groupBy),
+            ]),
+            errorAcks: errorAckIds,
+          }),
+    // `hoverRebuildEpoch` is a dep on purpose: a hover RELEASE that follows a
+    // build forces one rebuild so the live placement rules can move the card
+    // back (the hover captures themselves are read from their refs, so a
+    // hover alone never rebuilds).
+    [isParentGroupBy, groupBy, groupContext, doneIds, nestChildren, ranks, laneOrderDirections, doneTimes, paneCapture, errorAckIds, hoverRebuildEpoch],
+  );
+  // The search's scope, read off the assembly the no-query board renders: its
+  // nested-row ids (and their sub-rows) are the threads that print a title and
+  // nothing else of their own, so those match on the title alone. A thread the
+  // assembly renders standalone — a root, a promoted or cross-axis child, one
+  // whose parent a hard gate dropped, every card on a flat board — is absent
+  // and keeps the full haystack.
+  const scopeAssembly = useMemo(
+    () => buildAssembly(unsearchedFiltered.kept),
+    [buildAssembly, unsearchedFiltered],
+  );
+  const nestedRowScope = useMemo(
+    () => (scopeAssembly === null ? EMPTY_ID_SET : nestedRowIds(scopeAssembly)),
+    [scopeAssembly],
+  );
+  // The per-query match map: which visible threads the query hit, where in
+  // their title it landed, and — through the nesting verdict it was computed
+  // with — whether the thread was searched by title alone. ONE pass per query,
+  // read by the keep pass below and by every card's reveal and mark, so a
+  // family the board keeps and a child a card opens to cannot disagree.
+  // Undefined while the box is empty, so the board renders exactly as stored.
+  const searchResults = useMemo(
+    () =>
+      search.trim() === ""
+        ? undefined
+        : searchMatches(
+            unsearchedFiltered.kept,
+            search,
+            nestedRowScope,
+            projectNameFor,
+            ticketRefsFor,
+            groupNameFor,
+          ),
+    [unsearchedFiltered, search, nestedRowScope, projectNameFor, ticketRefsFor, groupNameFor],
+  );
+  const familyFiltered = useMemo(
+    () =>
+      familyFirst
+        ? filterFamilies(nonHiddenThreads, familyIndex, filter, search.trim(), projectNameFor, ticketRefsFor, groupNameFor, groupsByThread, Date.now(), errorAckIds, searchResults)
+        : filterIndividually(nonHiddenThreads, filter, search.trim(), projectNameFor, ticketRefsFor, groupNameFor, groupsByThread, Date.now(), errorAckIds, familyIndex, searchResults),
+    [familyFirst, nonHiddenThreads, familyIndex, filter, search, projectNameFor, ticketRefsFor, groupNameFor, groupsByThread, errorAckIds, searchResults],
+  );
   // ONE keep pass: the family filter is the board's only filter rule. The
   // retired group-box pass re-gated its input and dropped dimmed family
   // members whenever a frame existed (Defect 1 of the derived ruleset);
@@ -2396,26 +2479,7 @@ function BoardPage({ subPath }: { subPath: string }) {
   // Search runs inside filterFamilies (it keeps the whole family on a hit and
   // dims non-matching members), so `searched` is just the kept set.
   const searched = filtered;
-  // The reveal set: which visible threads the query itself matched, so a
-  // family card can open the path to a matching child instead of leaving it
-  // behind its fold (operator report, 2026-12-08). Undefined while the box is
-  // empty, so the board renders exactly as stored.
-  const searchMatchIds = useMemo(
-    () =>
-      search.trim() === ""
-        ? undefined
-        : searchMatchedIds(searched, search, projectNameFor, ticketRefsFor, groupNameFor),
-    [searched, search, projectNameFor, ticketRefsFor, groupNameFor],
-  );
 
-  // Single assembly: buildColumns → nestUnderParents. The nesting result's
-  // map (not the raw family index) drives which children render as nested
-  // rows, so a promoted or cross-axis child appears only as its standalone
-  // card — never both standalone AND nested. `doneChildrenByParent` drives
-  // the Done projection cards. The chip counts come from the assembly too,
-  // counted per card's own space (live children on a live card; done rows on
-  // a Done card). With nesting OFF the board is flat: no rows, no chips.
-  const isParentGroupBy = groupBy === "parent";
   const parentLanes = useMemo(() => {
     if (!isParentGroupBy) return null;
     // The lane freezes are read HERE, not from a memo keyed on the captures
@@ -2435,20 +2499,7 @@ function BoardPage({ subPath }: { subPath: string }) {
     () => (isParentGroupBy ? familyIndex.childrenByParent : new Map<string, readonly PluginSidebarThread[]>()),
     [isParentGroupBy, familyIndex],
   );
-  const assembly = useMemo(() => {
-    if (isParentGroupBy) return null;
-    return assembleBoard(searched, groupBy, groupContext, EMPTY_FROZEN_COLUMNS, doneIds, Date.now(), {
-      nestingEnabled: nestChildren,
-      ranks,
-      laneOrderDirections,
-      doneTimes,
-      attentionFreeze: compileAttentionFreezes([
-        ...(paneCapture !== null && paneCapture.view === groupBy ? [paneCapture] : []),
-        ...[...hoverCapturesRef.current.values()].filter((capture) => capture.view === groupBy),
-      ]),
-      errorAcks: errorAckIds,
-    });
-  }, [isParentGroupBy, searched, groupBy, groupContext, doneIds, nestChildren, ranks, laneOrderDirections, doneTimes, paneCapture, errorAckIds, hoverRebuildEpoch]);
+  const assembly = useMemo(() => buildAssembly(searched), [buildAssembly, searched]);
   const columns = assembly?.columns ?? [];
   // The map that actually renders as nested rows (nesting rules applied, so a
   // promoted, un-nested, or cross-axis child is absent — expanding the card
@@ -5071,7 +5122,7 @@ function BoardPage({ subPath }: { subPath: string }) {
             hideIdleFamilyIds={hideIdleFamilies}
             onFamilyHideIdleChange={setFamilyHideIdle}
             onSetFamilyStateMany={setFamilyStateMany}
-            searchMatchIds={searchMatchIds}
+            searchMatches={searchResults}
             collapsedGroupIds={collapsedGroups}
             onGroupCollapsedChange={setGroupCollapsed}
             dimmedIds={dimmedIds}
