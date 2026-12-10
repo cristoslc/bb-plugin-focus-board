@@ -189,3 +189,27 @@ describe("search scopes a nested row to its title through the real app", () => {
     expect(dotStrip()).toBeNull();
   });
 });
+
+describe("the matched run is marked through the real app", () => {
+  // The mark has to come from the search's own matcher: a highlighter that
+  // recomputes the match drifts from the predicate. This drives the real
+  // toolbar, so the ranges are the ones the app's map produced.
+  it("marks the matched run in the child row's title and clears it with the query", async () => {
+    const Component = registeredNavPanel.component;
+    if (Component === undefined) throw new Error("app-fake-sdk: no nav panel registered");
+    render(<Component subPath="" />);
+    await waitFor(() => expect(card("thr_parent")).not.toBeNull());
+
+    fireEvent.change(screen.getByLabelText("Search threads"), { target: { value: "INC-15" } });
+    await waitFor(() => {
+      const mark = card("thr_child_hit")?.querySelector("[data-search-hit]");
+      if (mark === null || mark === undefined) throw new Error("no mark yet");
+      expect(mark.textContent).toBe("INC-15");
+    });
+    // The title still reads whole around the mark.
+    expect(card("thr_child_hit")?.textContent).toContain("Fix INC-15 crash");
+
+    fireEvent.change(screen.getByLabelText("Search threads"), { target: { value: "" } });
+    await waitFor(() => expect(document.querySelector("[data-search-hit]")).toBeNull());
+  });
+});

@@ -204,6 +204,66 @@ describe("search reveals the matching child's row", () => {
   });
 });
 
+describe("the matched run is marked in the title", () => {
+  // Requirement 3 (2026-12-10): the characters the query matched carry a rule
+  // under them. The ranges come from the same match map that decided the hit,
+  // so a mark can never disagree with the reveal.
+  function marks(): HTMLElement[] {
+    return [...document.querySelectorAll<HTMLElement>("[data-search-hit]")];
+  }
+
+  it("marks exactly the matched run inside the matching child row's title", () => {
+    renderBoard({
+      collapsedFamilyIds: COLLAPSED,
+      searchMatches: searchSet("INC-15", [parent, childHit, childHitTwo, sibling]),
+    });
+    // Both matching rows mark their own run, from the map the reveal read.
+    const marked = marks().map((node) => node.textContent);
+    expect(marked).toEqual(["INC-15", "INC-15"]);
+    expect(row("thr_child_hit")?.textContent).toContain("Fix INC-15 crash");
+  });
+
+  it("marks the parent card's own title when the query hit it", () => {
+    renderBoard({
+      collapsedFamilyIds: new Set<string>(),
+      searchMatches: searchSet("orchestrator", [parent, childHit, childHitTwo, sibling]),
+    });
+    const card = document.querySelector('[data-thread-card="thr_parent"]');
+    const marked = [...(card?.querySelectorAll("[data-search-hit]") ?? [])].map(
+      (node) => node.textContent,
+    );
+    expect(marked).toEqual(["orchestrator"]);
+  });
+
+  it("leaves an unmatched card unmarked", () => {
+    // A family kept on the board by a chip hit on one child leaves the other
+    // rows' titles alone, and the query box's own text is never marked.
+    renderBoard({
+      collapsedFamilyIds: new Set<string>(),
+      searchMatches: searchSet("thr_child_hit", [parent, childHit, childHitTwo, sibling]),
+    });
+    expect(marks().map((node) => node.textContent)).toEqual([]);
+  });
+
+  it("keeps the mark legible on a dimmed card: a rule under the text, never a fill", () => {
+    // The dimmed family member's whole card fades through opacity, so the
+    // marked text and its rule dim together instead of the mark glowing over
+    // faded text. A filled block would out-shout the title it marks.
+    renderBoard({
+      collapsedFamilyIds: new Set<string>(),
+      dimmedIds: new Set<string>(["thr_parent"]),
+      searchMatches: searchSet("orchestrator", [parent, childHit, childHitTwo, sibling]),
+    });
+    const card = document.querySelector('[data-thread-card="thr_parent"]');
+    expect(card?.className).toContain("opacity-50");
+    const mark = marks()[0];
+    expect(mark).toBeDefined();
+    expect(mark.className).toContain("bg-transparent");
+    expect(mark.className).toContain("text-inherit");
+    expect(mark.className).toContain("underline");
+  });
+});
+
 describe("the fold toggle tells the truth while a search reveal holds", () => {
   // The reveal opens a stored fold, and the header chevron still reads
   // "Collapse subthreads". Routing the click to the STORED state wrote the

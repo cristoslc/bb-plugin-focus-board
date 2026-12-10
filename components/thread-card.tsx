@@ -865,6 +865,45 @@ function TagChip({ row, tagRef }: { row: TicketChipRow; tagRef: TicketRef }) {
   );
 }
 
+/**
+ * A card title with the search's matched runs marked.
+ *
+ * The ranges come from the search's own match map, never from a second
+ * recomputation here, so the run the card underlines is exactly the run that
+ * decided the card was a hit. The mark is a rule UNDER the text rather than a
+ * fill behind it: a filled block would out-shout the title's own contrast on a
+ * dimmed family member and on a wallpaper surface, while an underline keeps the
+ * text's colour (so it dims, fades, and re-inks with the card around it) and
+ * reads in both schemes. Tip docs and aria labels are not marked: only the
+ * rendered title text nodes are.
+ */
+function HighlightedTitle({
+  text,
+  ranges,
+}: {
+  text: string;
+  ranges?: readonly MatchRange[];
+}) {
+  if (ranges === undefined || ranges.length === 0) return <>{text}</>;
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  for (const [start, end] of ranges) {
+    if (start > cursor) parts.push(text.slice(cursor, start));
+    parts.push(
+      <mark
+        key={`${start}:${end}`}
+        data-search-hit=""
+        className="bg-transparent text-inherit underline decoration-amber-500 decoration-2 underline-offset-2"
+      >
+        {text.slice(start, end)}
+      </mark>,
+    );
+    cursor = end;
+  }
+  if (cursor < text.length) parts.push(text.slice(cursor));
+  return <>{parts}</>;
+}
+
 function ChildRow({
   child,
   dimmed,
@@ -884,6 +923,7 @@ function ChildRow({
   chipRows,
   statusFor,
   projectRepo = null,
+  titleRanges,
 }: {
   child: PluginSidebarThread;
   /** A done child row dims, as does any child of a done parent. */
@@ -937,6 +977,8 @@ function ChildRow({
     | undefined;
   /** The thread's project repo slug ("owner/repo") for status lookups. */
   projectRepo?: string | null;
+  /** The runs of this row's title the active search matched (its map entry). */
+  titleRanges?: readonly MatchRange[];
 }) {
   const now = Date.now();
   const childSnoozeWakeAt = snoozeFor?.(child.id) ?? null;
@@ -1065,7 +1107,9 @@ function ChildRow({
             : `Done ${relativeTime(doneMarkedAt, now)}`}
         </span>
       </div>
-      <p className="mt-0.5 line-clamp-2 text-[12px] leading-snug">{child.displayTitle}</p>
+      <p className="mt-0.5 line-clamp-2 text-[12px] leading-snug">
+        <HighlightedTitle text={child.displayTitle} ranges={titleRanges} />
+      </p>
       {chipRows === undefined || chipRows.length === 0 ? null : (
         // Issue #191: the row's condensed chip rows — one row per provider,
         // left-aligned (no justify-between spread; the row is narrow), each
@@ -1975,7 +2019,12 @@ export function ThreadCardImpl({
                   : `Done ${relativeTime(doneMarkedAt, now)}`}
               </span>
             </div>
-            <p data-title="" className={cn("mt-0.5 line-clamp-2 pl-1.5 leading-snug", compact ? "text-[11px]" : "text-[13px]")}>{thread.displayTitle}</p>
+            <p data-title="" className={cn("mt-0.5 line-clamp-2 pl-1.5 leading-snug", compact ? "text-[11px]" : "text-[13px]")}>
+              <HighlightedTitle
+                text={thread.displayTitle}
+                ranges={searchMatches?.get(thread.id)?.titleRanges}
+              />
+            </p>
             <p className="mt-0.5 truncate pl-1.5 text-[11px] text-muted-foreground/70">
               {projectName}
               {branch === "" ? null : <span className="text-muted-foreground/40"> · {branch}</span>}
@@ -2273,6 +2322,7 @@ export function ThreadCardImpl({
                     chipRows={childChipRowsFor(activeCollapsedChild)}
                     statusFor={statusFor}
                     projectRepo={repo}
+                    titleRanges={searchMatches?.get(activeCollapsedChild.id)?.titleRanges}
                   />
                 </li>
               </ul>
@@ -2315,6 +2365,7 @@ export function ThreadCardImpl({
                         chipRows={childChipRowsFor(child)}
                         statusFor={statusFor}
                         projectRepo={repo}
+                        titleRanges={searchMatches?.get(child.id)?.titleRanges}
                       />
                       {subRows.length > 0 ? (
                         <ul
@@ -2342,6 +2393,7 @@ export function ThreadCardImpl({
                                 chipRows={childChipRowsFor(sub)}
                                 statusFor={statusFor}
                                 projectRepo={repo}
+                                titleRanges={searchMatches?.get(sub.id)?.titleRanges}
                               />
                             </li>
                           ))}

@@ -14,5 +14,10 @@ export const UNRELEASED_ITEMS: readonly { text: string; children: string[]; grou
     "text": "**The fold toggle works during a search and never moves a fold you did not touch.** Clicking the chevron mid-search collapses the rows at once, and clearing the box returns the family to the fold it had before the query. Only a click writes the stored fold.",
     "children": [],
     "group": "Search"
+  },
+  {
+    "text": "**Search underlines the characters it matched.** Parent titles and nested row titles mark the run, and the mark comes from the same match that decided the hit, so it can never disagree with the rows a search opens. Chip labels, project names, and branch text are not marked yet.",
+    "children": [],
+    "group": "Search"
   }
 ];
