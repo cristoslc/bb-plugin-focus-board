@@ -18,10 +18,10 @@ demos:
     gif: docs/screenshots/release-demos/v1.8.9-fold-toggle-acts-mid-search.gif
     caption: "The chevron pressed mid-search folds the hit row at once, and clearing the query keeps the clicked fold while every untouched card sits where it started."
     steps:
-      - "goto ?demo=1&groupBy=status (Family A open at rest, four rows)"
-      - "type \"marketplace\": the family renders only the matching row"
+      - "goto ?demo=1&groupBy=status&collapsed=thr_demo_big,thr_demo_gutter (the two tall neighbour families stored folded so Family A sits on camera; Family A itself open at rest, four rows)"
+      - "type \"marketplace\": the family renders only the matching row and the neighbours drop off the board"
       - "click the family's Collapse subthreads toggle: the row folds at once while the query is still live"
-      - "clear the query: the family stays folded — the click wrote it — and no other card moved"
+      - "clear the query: the family stays folded — the click wrote it — and the neighbours come back to their own folds, nothing else moved"
   - bullet: "**Search underlines the characters it matched.**"
     gif: docs/screenshots/release-demos/v1.8.9-underline-marks-the-run.gif
     caption: "Typing ledger marks the run under the parent's title and each matching row's title, while the non-matching row stays hidden."

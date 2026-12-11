@@ -83,12 +83,14 @@ function assertSnapshot(state, what, expectations) {
 }
 
 /**
- * Wait until `predicate` holds, polling the live DOM. The board re-renders
- * per keystroke, so the final state of a typed query is what the wait pins.
+ * Wait until the page function holds, polling the live DOM. The board
+ * re-renders per keystroke, so the final state of a typed query is what the
+ * wait pins. `pageFn` runs inside the page and takes `arg` as its only
+ * input; it must not close over anything from this module.
  */
-async function waitFor(g, what, predicate) {
+async function waitFor(g, what, pageFn, arg) {
   try {
-    await g.page.waitForFunction(predicate, { timeout: 10_000 });
+    await g.page.waitForFunction(pageFn, { timeout: 10_000 }, arg);
   } catch (error) {
     throw new Error(`${what}: timed out (${error.message.split("\n")[0]})`);
   }
@@ -157,8 +159,10 @@ export const demos = [
       await g.shot("family-folded-at-rest", { hold: 1.5 });
 
       await search(g, "1.0.0");
-      await waitFor(g, "the branch query's leaf card", () =>
-        g.page.evaluate(({ family, ids }) => {
+      await waitFor(
+        g,
+        "the branch query's leaf card",
+        ({ family, ids }) => {
           const card = document.querySelector(family);
           if (!(card instanceof HTMLElement)) return false;
           const dots = card.querySelector("[data-child-thread-dots]") !== null;
@@ -167,7 +171,8 @@ export const demos = [
           );
           const marked = card.querySelectorAll("mark[data-search-hit]").length > 0;
           return !dots && !rowsRendered && marked;
-        }, { family: FAMILY_A, ids: rows }),
+        },
+        { family: FAMILY_A, ids: rows },
       );
       const leaf = await familySnapshot(g, FAMILY_A, rows);
       assertSnapshot(leaf, "the branch query's card alone", {
@@ -178,14 +183,17 @@ export const demos = [
       await g.shot("branch-matches-card-alone", { hold: 2.4 });
 
       await g.click(CLEAR_BUTTON, { settle: 0.6 });
-      await waitFor(g, "the cleared box", () =>
-        g.page.evaluate(({ family }) => {
+      await waitFor(
+        g,
+        "the cleared box",
+        ({ family }) => {
           const card = document.querySelector(family);
           return (
             card instanceof HTMLElement &&
             card.querySelector("[data-child-thread-dots]") !== null
           );
-        }, { family: FAMILY_A }),
+        },
+        { family: FAMILY_A },
       );
       const cleared = await familySnapshot(g, FAMILY_A, rows);
       assertSnapshot(cleared, "the cleared box", {
@@ -218,8 +226,10 @@ export const demos = [
       await g.shot("three-tier-family-folded", { hold: 1.5 });
 
       await search(g, "grandchild");
-      await waitFor(g, "the hits-only reveal", () =>
-        g.page.evaluate(({ family, ids }) => {
+      await waitFor(
+        g,
+        "the hits-only reveal",
+        ({ family, ids }) => {
           const card = document.querySelector(family);
           if (!(card instanceof HTMLElement)) return false;
           const inside = ids.filter((id) => {
@@ -230,7 +240,8 @@ export const demos = [
           return (
             inside.join(",") === "thr_demo_gutter_c1,thr_demo_gutter_c1_gc0" && marked
           );
-        }, { family: FAMILY_GUTTER, ids: rows }),
+        },
+        { family: FAMILY_GUTTER, ids: rows },
       );
       const revealed = await familySnapshot(g, FAMILY_GUTTER, rows);
       assertSnapshot(revealed, "the hits-only reveal", {
@@ -241,14 +252,17 @@ export const demos = [
       await g.shot("hit-and-its-ancestor-row", { hold: 2.6 });
 
       await g.click(CLEAR_BUTTON, { settle: 0.6 });
-      await waitFor(g, "the cleared box", () =>
-        g.page.evaluate(({ family }) => {
+      await waitFor(
+        g,
+        "the cleared box",
+        ({ family }) => {
           const card = document.querySelector(family);
           return (
             card instanceof HTMLElement &&
             card.querySelector("[data-child-thread-dots]") !== null
           );
-        }, { family: FAMILY_GUTTER }),
+        },
+        { family: FAMILY_GUTTER },
       );
       const cleared = await familySnapshot(g, FAMILY_GUTTER, rows);
       assertSnapshot(cleared, "the cleared box", {
@@ -266,8 +280,12 @@ export const demos = [
     // rows to the one hit, the toggle's click collapses that row at once
     // mid-search, and clearing the box shows the click's write — the family
     // lands folded where it started open — while every untouched card sits
-    // where its before-query fold put it.
+    // where its before-query fold put it. The two tall neighbour families
+    // above it in the lane are stored folded so Family A sits on camera at
+    // 1080p, and they double as the untouched folds: the query drops them
+    // off the board and the clear brings them back exactly as they were.
     id: "fold-toggle-acts-mid-search",
+    params: "&collapsed=thr_demo_big,thr_demo_gutter",
     viewport: { width: 1920, height: 1080, deviceScaleFactor: 2 },
     ready: FAMILY_A,
     steps: async (g) => {
@@ -283,8 +301,10 @@ export const demos = [
       await g.shot("family-open-at-rest", { hold: 1.5 });
 
       await search(g, "marketplace");
-      await waitFor(g, "the filtered family", () =>
-        g.page.evaluate(({ family, ids }) => {
+      await waitFor(
+        g,
+        "the filtered family",
+        ({ family, ids }) => {
           const card = document.querySelector(family);
           if (!(card instanceof HTMLElement)) return false;
           const inside = ids.filter((id) => {
@@ -292,7 +312,8 @@ export const demos = [
             return row instanceof HTMLElement && row.closest(family) !== null;
           });
           return inside.join(",") === "thr_demo_work_c1";
-        }, { family: FAMILY_A, ids: rows }),
+        },
+        { family: FAMILY_A, ids: rows },
       );
       const filtered = await familySnapshot(g, FAMILY_A, rows);
       assertSnapshot(filtered, "the query-filtered family", {
@@ -307,8 +328,10 @@ export const demos = [
       const point = await settledPoint(g, toggleInFamily);
       await g.glide(point, { frames: 4 });
       await g.page.mouse.click(point.x, point.y);
-      await waitFor(g, "the mid-search collapse", () =>
-        g.page.evaluate(({ family, id }) => {
+      await waitFor(
+        g,
+        "the mid-search collapse",
+        ({ family, id }) => {
           const card = document.querySelector(family);
           const toggle = card?.querySelector("[data-child-threads-toggle]");
           const row = document.querySelector(`[data-thread-card="${id}"]`);
@@ -317,7 +340,8 @@ export const demos = [
             row === null &&
             toggle?.getAttribute("aria-label") === "Expand subthreads"
           );
-        }, { family: FAMILY_A, id: "thr_demo_work_c1" }),
+        },
+        { family: FAMILY_A, id: "thr_demo_work_c1" },
       );
       const collapsed = await familySnapshot(g, FAMILY_A, rows);
       assertSnapshot(collapsed, "the mid-search collapse", {
@@ -328,14 +352,17 @@ export const demos = [
       await g.shot("collapsed-mid-search", { hold: 2.0 });
 
       await g.click(CLEAR_BUTTON, { settle: 0.6 });
-      await waitFor(g, "the cleared box after the click's write", () =>
-        g.page.evaluate(({ family }) => {
+      await waitFor(
+        g,
+        "the cleared box after the click's write",
+        ({ family }) => {
           const card = document.querySelector(family);
           return (
             card instanceof HTMLElement &&
             card.querySelector("[data-child-thread-dots]") !== null
           );
-        }, { family: FAMILY_A }),
+        },
+        { family: FAMILY_A },
       );
       const cleared = await familySnapshot(g, FAMILY_A, rows);
       assertSnapshot(cleared, "the cleared box after the click's write", {
@@ -367,8 +394,10 @@ export const demos = [
       await g.shot("family-at-rest", { hold: 1.5 });
 
       await search(g, "ledger");
-      await waitFor(g, "the marked titles", () =>
-        g.page.evaluate(({ family, ids }) => {
+      await waitFor(
+        g,
+        "the marked titles",
+        ({ family, ids }) => {
           const card = document.querySelector(family);
           if (!(card instanceof HTMLElement)) return false;
           const inside = ids.filter((id) => {
@@ -381,7 +410,8 @@ export const demos = [
             marks.length >= 3 &&
             marks.every((mark) => mark.textContent === "ledger")
           );
-        }, { family: FAMILY_NEEDS, ids: rows }),
+        },
+        { family: FAMILY_NEEDS, ids: rows },
       );
       const marked = await familySnapshot(g, FAMILY_NEEDS, rows);
       assertSnapshot(marked, "the marked titles", {
@@ -392,15 +422,18 @@ export const demos = [
       await g.shot("runs-marked-on-title", { hold: 2.6 });
 
       await g.click(CLEAR_BUTTON, { settle: 0.6 });
-      await waitFor(g, "the cleared box", () =>
-        g.page.evaluate((family) => {
+      await waitFor(
+        g,
+        "the cleared box",
+        (family) => {
           const card = document.querySelector(family);
           return (
             card instanceof HTMLElement &&
             card.querySelectorAll("mark[data-search-hit]").length === 0 &&
             document.querySelector('[data-thread-card="thr_demo_needs_c2"]') !== null
           );
-        }, FAMILY_NEEDS),
+        },
+        FAMILY_NEEDS,
       );
       const cleared = await familySnapshot(g, FAMILY_NEEDS, rows);
       assertSnapshot(cleared, "the cleared box", {
@@ -434,8 +467,10 @@ export const demos = [
       await g.shot("family-folded-at-rest", { hold: 1.2 });
 
       await search(g, "marktplce");
-      await waitFor(g, "the fuzzy reveal", () =>
-        g.page.evaluate(({ family, id }) => {
+      await waitFor(
+        g,
+        "the fuzzy reveal",
+        ({ family, id }) => {
           const card = document.querySelector(family);
           const row = document.querySelector(`[data-thread-card="${id}"]`);
           const mark = row?.querySelector("mark[data-search-hit]");
@@ -445,7 +480,8 @@ export const demos = [
             row.closest(family) !== null &&
             mark instanceof HTMLElement
           );
-        }, { family: FAMILY_A, id: "thr_demo_work_c1" }),
+        },
+        { family: FAMILY_A, id: "thr_demo_work_c1" },
       );
       const fuzzy = await familySnapshot(g, FAMILY_A, rows);
       assertSnapshot(fuzzy, "the fuzzy reveal", {
@@ -456,23 +492,29 @@ export const demos = [
       await g.shot("typo-still-finds-the-row", { hold: 2.4 });
 
       await g.click(CLEAR_BUTTON, { settle: 0.6 });
-      await waitFor(g, "the fold between beats", () =>
-        g.page.evaluate(({ family }) => {
+      await waitFor(
+        g,
+        "the fold between beats",
+        ({ family }) => {
           const card = document.querySelector(family);
           return (
             card instanceof HTMLElement &&
             card.querySelector("[data-child-thread-dots]") !== null
           );
-        }, { family: FAMILY_A }),
+        },
+        { family: FAMILY_A },
       );
 
       await search(g, "thr_deploy_fail");
-      await waitFor(g, "the pasted id's card", () =>
-        g.page.evaluate(({ deploy, family }) => {
+      await waitFor(
+        g,
+        "the pasted id's card",
+        ({ deploy, family }) => {
           const card = document.querySelector(deploy);
           const familyCard = document.querySelector(family);
           return card instanceof HTMLElement && familyCard === null;
-        }, { deploy: DEPLOY_CARD, family: FAMILY_A }),
+        },
+        { deploy: DEPLOY_CARD, family: FAMILY_A },
       );
       if (await rowOnBoard(g, "thr_demo_work_c1")) {
         throw new Error("the pasted id's frame: the marketplace row is still rendered");
@@ -481,11 +523,14 @@ export const demos = [
       await g.shot("id-matches-literally", { hold: 2.4 });
 
       await g.click(CLEAR_BUTTON, { settle: 0.6 });
-      await waitFor(g, "the board at rest again", () =>
-        g.page.evaluate(({ family }) => {
+      await waitFor(
+        g,
+        "the board at rest again",
+        ({ family }) => {
           const card = document.querySelector(family);
           return card instanceof HTMLElement;
-        }, { family: FAMILY_A }),
+        },
+        { family: FAMILY_A },
       );
     },
   },
