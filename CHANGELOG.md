@@ -9,6 +9,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+### Fixed
+
+## [1.8.9] - 2026-12-11
+
+### Added
+
+### Changed
+
 #### Search
 
 - **A nested child row searches its own title, not its parent's project, branch, group, or chips.** Typing a project or branch name now matches the family's card alone instead of every child under it, so a reveal opens only for real hits. Parent cards and standalone cards keep the full haystack, ids included.
