@@ -1,0 +1,40 @@
+version: 1.8.9
+demos:
+  - bullet: "**A nested child row searches its own title, not its parent's project, branch, group, or chips.**"
+    gif: docs/screenshots/release-demos/v1.8.9-branch-scopes-to-card.gif
+    caption: "Typing the branch string matches the family's card alone: the child rows stay shut and the dot strip goes, and clearing the box brings them back."
+    steps:
+      - "goto ?demo=1&groupBy=status&collapsed=thr_demo_work (Family A stored folded, dot strip showing)"
+      - "type \"1.0.0\" — the branch text release/1.0.0 the children used to match: the board narrows to the family's card alone, rows and dots hidden, the title's 1.0.0 underlined"
+      - "clear the box: the dot strip returns"
+  - bullet: "**A search shows the matching rows and nothing else.**"
+    gif: docs/screenshots/release-demos/v1.8.9-rows-and-nothing-else.gif
+    caption: "A query on the grandchild's title opens exactly two rows, the hit and the ancestor row it hangs under; the non-matching sibling stays hidden."
+    steps:
+      - "goto ?demo=1&groupBy=status&collapsed=thr_demo_gutter (the three-tier family stored folded)"
+      - "type \"grandchild\": the family opens to the grandchild's row and the c1 row it hangs under, c0's row nowhere, no dot strip"
+      - "clear the box: the family folds back to its dot strip"
+  - bullet: "**The fold toggle works during a search and never moves a fold you did not touch.**"
+    gif: docs/screenshots/release-demos/v1.8.9-fold-toggle-acts-mid-search.gif
+    caption: "The chevron pressed mid-search folds the hit row at once, and clearing the query keeps the clicked fold while every untouched card sits where it started."
+    steps:
+      - "goto ?demo=1&groupBy=status (Family A open at rest, four rows)"
+      - "type \"marketplace\": the family renders only the matching row"
+      - "click the family's Collapse subthreads toggle: the row folds at once while the query is still live"
+      - "clear the query: the family stays folded — the click wrote it — and no other card moved"
+  - bullet: "**Search underlines the characters it matched.**"
+    gif: docs/screenshots/release-demos/v1.8.9-underline-marks-the-run.gif
+    caption: "Typing ledger marks the run under the parent's title and each matching row's title, while the non-matching row stays hidden."
+    steps:
+      - "goto ?demo=1&groupBy=status (Family B open at rest, three rows)"
+      - "type \"ledger\": the run underlines on the parent title and both matching rows; the third row stays hidden"
+      - "clear the box: the marks go and the third row returns"
+  - bullet: "**Search is fuzzy on text and still literal on ids.**"
+    gif: docs/screenshots/release-demos/v1.8.9-fuzzy-text-literal-ids.gif
+    caption: "The typo marktplce still opens the marketplace row through a fuzzy match, and a pasted thread id finds its one card with nothing fuzzy straying in."
+    steps:
+      - "goto ?demo=1&groupBy=status&collapsed=thr_demo_work (Family A stored folded)"
+      - "type \"marktplce\": the fuzzy hit opens the marketplace row and underlines the matched run"
+      - "clear, then type \"thr_deploy_fail\": the errored card matches by id alone and nothing else renders"
+      - "clear the box: the board returns"
+skips: []
