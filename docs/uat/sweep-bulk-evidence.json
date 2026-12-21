@@ -1,0 +1,90 @@
+{
+  "base": "http://localhost:5174/",
+  "viewport": {
+    "width": 2600,
+    "height": 1080,
+    "deviceScaleFactor": 1
+  },
+  "cases": [
+    {
+      "id": "sweep-bulk-idle-50",
+      "query": "scale=200&done=1300&rpcLatency=15&cardTransport=zoom",
+      "url": "http://localhost:5174/?scale=200&done=1300&rpcLatency=15&cardTransport=zoom",
+      "fixture": "SIM_BULK_THREADS(200) + SIM_BULK_DONE_THREADS(1300)",
+      "armed": {
+        "eligible": 49,
+        "label": "Arm sweep for this column: 49 eligible threads"
+      },
+      "before": {
+        "laneCards": 62,
+        "totalCards": 1606,
+        "animations": 0
+      },
+      "mid": {
+        "done": 18,
+        "total": 49,
+        "label": "Sweeping: 18 of 49 threads marked Done so far",
+        "screenshot": "docs/uat/sweep-bulk-idle-50-mid.png",
+        "state": {
+          "tMs": 427,
+          "ghosts": 0,
+          "arrivals": 0,
+          "laneCards": 20,
+          "animations": 0,
+          "pillLabel": "Sweeping: 42 of 49 threads marked Done so far"
+        }
+      },
+      "after": {
+        "screenshot": "docs/uat/sweep-bulk-idle-50-after.png",
+        "tMs": 1769,
+        "ghosts": 0,
+        "arrivals": 0,
+        "laneCards": 13,
+        "totalCards": 1606,
+        "animations": 0,
+        "pillLabel": null,
+        "notice": null
+      }
+    },
+    {
+      "id": "sweep-bulk-done-50",
+      "query": "done=1300&doneEligible=50&rpcLatency=15&cardTransport=zoom",
+      "url": "http://localhost:5174/?done=1300&doneEligible=50&rpcLatency=15&cardTransport=zoom",
+      "fixture": "SIM_BULK_DONE_THREADS(1300), 50 past the archive threshold",
+      "armed": {
+        "eligible": 52,
+        "label": "Arm sweep for this column: 52 eligible threads"
+      },
+      "before": {
+        "laneCards": 1304,
+        "totalCards": 1340,
+        "animations": 0
+      },
+      "mid": {
+        "done": 18,
+        "total": 52,
+        "label": "Sweeping: 18 of 52 threads archived so far",
+        "screenshot": "docs/uat/sweep-bulk-done-50-mid.png",
+        "state": {
+          "tMs": 790,
+          "ghosts": 0,
+          "arrivals": 0,
+          "laneCards": 1282,
+          "animations": 0,
+          "pillLabel": "Sweeping: 22 of 52 threads archived so far"
+        }
+      },
+      "after": {
+        "screenshot": "docs/uat/sweep-bulk-done-50-after.png",
+        "tMs": 3154,
+        "ghosts": 0,
+        "arrivals": 0,
+        "laneCards": 1252,
+        "totalCards": 1288,
+        "animations": 0,
+        "pillLabel": null,
+        "notice": null
+      }
+    }
+  ]
+}

@@ -29,7 +29,13 @@ import {
 } from "./mock-sdk";
 import { CURRENT_UNRELEASED_FINGERPRINT } from "../../lib/whats-new";
 import { setLoadingViewVariantForCapture } from "../../components/loading-view";
-import { WALLPAPER_KEY, wallpaperStoredValue } from "../../components/preferences";
+import {
+  CARD_TRANSPORT_KEY,
+  cardTransportStoredValue,
+  type CardTransportPref,
+  WALLPAPER_KEY,
+  wallpaperStoredValue,
+} from "../../components/preferences";
 import { WALLPAPER_PRESETS } from "../../components/wallpaper-presets";
 
 // Seed before the app's useState initializers read localStorage (they run at
@@ -86,6 +92,27 @@ window.localStorage.setItem(
   "focus-board:laneDirection",
   params.get("laneDirection") ?? "vertical",
 );
+// Seed the Appearance tab's card-transport choice: `?cardTransport=zoom`
+// (the shipped default), `teleport` (the dissolve), or `none` (instant
+// relocation, no ghost or wipe). Absent leaves the stored value/default
+// untouched; an unknown word throws so a capture never photographs the wrong
+// variant.
+const cardTransportParam = params.get("cardTransport");
+if (cardTransportParam !== null) {
+  if (
+    cardTransportParam !== "none" &&
+    cardTransportParam !== "teleport" &&
+    cardTransportParam !== "zoom"
+  ) {
+    throw new Error(
+      `harness: unknown cardTransport ${JSON.stringify(cardTransportParam)} (have none, teleport, zoom)`,
+    );
+  }
+  window.localStorage.setItem(
+    CARD_TRANSPORT_KEY,
+    cardTransportStoredValue(cardTransportParam as CardTransportPref),
+  );
+}
 // Seed the ungrouped view's grid order (issue #416): `?gridSort=title:asc`
 // writes the same scalar the View menu's Sort by / Order rows write. Absent →
 // the default (last activity, newest first), and every `goto` re-seeds it so a
