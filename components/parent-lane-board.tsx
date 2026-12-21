@@ -11,6 +11,7 @@ import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { ThreadCard } from "./thread-card";
+import { sweepSuppressesTransport } from "./card-transport";
 import { ThreadCardMenu } from "./thread-card-menu";
 import { useCardSpotlightStyles } from "./card-spotlight";
 import { useAttentionPulseGate } from "./attention-pulse-gate";
@@ -886,6 +887,10 @@ function ParentLaneBoardBase({
   // row is a sweep scope in the same vocabulary the Focus view's columns
   // use, so one state machine and one set of labels serve both boards.
   const sweepActive = sweepCandidatesFor !== undefined && onSweepArm !== undefined;
+  // A bulk sweep suppresses the rail/band height transitions too: once a run
+  // is past the batch cap, the remaining cards settle without the 200ms slide
+  // parade. Small sweeps keep the transition.
+  const sweepBulk = sweepSuppressesTransport(sweepRun);
   const sweepStateFor = (rowId: string) => {
     const kind = sweepColumnKind(rowId);
     // Arm-scoped refusal law, exactly as in the Focus view: only the arms
@@ -1014,7 +1019,7 @@ function ParentLaneBoardBase({
                 style={{ height: layout.bandHeights[index] }}
                 className={cn(
                   "flex flex-col justify-center gap-0.5 border-b border-border/40 px-1.5",
-                  "transition-[height] duration-200",
+                  sweepBulk ? null : "transition-[height] duration-200",
                 )}
               >
                 <span className="truncate text-[11px] font-medium text-muted-foreground">
@@ -1119,12 +1124,11 @@ function ParentLaneBoardBase({
                     className={cn(
                       "flex flex-wrap content-start gap-2 overflow-hidden p-1",
                       "border-b border-dashed border-border/40 last:border-b-0",
-                      "transition-[height] duration-200",
                       // Swimlane hover: the whole row shades together across
                       // every lane (the shared y-range), set by the board's
                       // mouse tracker below.
                       "data-[band-hover=true]:bg-primary/[0.09]",
-                      "transition-[height] duration-200",
+                      sweepBulk ? null : "transition-[height] duration-200",
                       // Ruler bands left-pack so a lone card stays pinned to
                       // the flush edge (visible even on narrow scrollports);
                       // context bands center their minis.
@@ -1230,7 +1234,7 @@ function ParentLaneBoardBase({
           ref={spacerRef}
           aria-hidden
           style={{ width: spacerW }}
-          className="shrink-0 transition-[width] duration-200"
+          className={cn("shrink-0", sweepBulk ? null : "transition-[width] duration-200")}
         />
       </div>
       </div>

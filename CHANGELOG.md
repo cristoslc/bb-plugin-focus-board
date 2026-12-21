@@ -9,6 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+#### The board
+
+- **A bulk sweep drops its per-card animations and lets the progress pill carry the run.** Past 12 cards, cards move or archive without a dissolve, slot slide, or row height transition while the pill counts to the end. Sweeps of 12 or fewer cards and single card moves keep their animation.
+
 ### Fixed
 
 ## [1.8.9] - 2026-12-11

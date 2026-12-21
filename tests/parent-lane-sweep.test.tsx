@@ -258,6 +258,32 @@ describe("the sweep's outcome surfaces on the parent board", () => {
     expect(onSweepCancel).toHaveBeenCalledTimes(1);
   });
 
+  it("a bulk run drops the rail/band height transitions; a small run keeps them", () => {
+    const classes = () => ({
+      rail: [...document.querySelectorAll("[data-rail-row]")].map((node) => node.className),
+      bands: [...document.querySelectorAll("[data-sweep-row]")].map((node) => node.className),
+    });
+    const { props, rerender } = renderBoard(twoIdleFamilies(), {
+      armedSweep: armSweep("idle-awhile", ["a0", "b0"]),
+      sweepRun: { columnId: "idle-awhile", total: 20, done: 1, activeId: "a0" },
+    });
+    const bulk = classes();
+    expect(bulk.rail.length).toBeGreaterThan(0);
+    expect(bulk.rail.every((name) => !name.includes("transition-[height]"))).toBe(true);
+    expect(bulk.bands.length).toBeGreaterThan(0);
+    expect(bulk.bands.every((name) => !name.includes("transition-[height]"))).toBe(true);
+
+    rerender(
+      <ParentLaneBoard
+        {...props}
+        sweepRun={{ columnId: "idle-awhile", total: 2, done: 1, activeId: "a0" }}
+      />,
+    );
+    const small = classes();
+    expect(small.rail.some((name) => name.includes("transition-[height]"))).toBe(true);
+    expect(small.bands.some((name) => name.includes("transition-[height]"))).toBe(true);
+  });
+
   it("no sweep chrome at all when the caller wires no sweep", () => {
     // The wiring gate, exactly as the Focus board's: no candidates callback
     // means the sweep is off, and the rail shows labels and counts alone.
