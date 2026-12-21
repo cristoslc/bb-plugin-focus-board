@@ -74,11 +74,14 @@ export const demos = [
       await g.shot("sweep-armed", { hold: 1.8 });
       // Confirm: the run suppresses the per-card transports and slot reflow,
       // so the cards leave six at a time with no dissolve or slide while the
-      // amber pill counts "N of <total>" to the end. The hold spans the whole
-      // ~0.6s run, so the counting pill and the batch departures land in
-      // frames.
-      await clickScoped(g, IDLE_LANE, "[data-sweep-button]", { settle: 0 });
-      await g.shot("sweep-running", { hold: 2.4 });
+      // amber pill counts "N of <total>" to the end. The ~0.6s run fits
+      // inside one screenshot's latency, so a single post-confirm shot films
+      // only the settled lane (first capture, 2026-12-21: the gif jumped from
+      // armed to swept). The DOM click fires the confirm without a puppeteer
+      // round-trip and the burst's back-to-back frames catch the counting
+      // pill through the batches instead.
+      await g.page.evaluate((sel) => document.querySelector(sel)?.click(), SWEEP_PILL);
+      await g.burst("sweep-run", { frames: 12, hold: 0.12 });
       // The run ends with the pill gone (nothing left to propose) and the
       // final notice on the board.
       let swept = false;
