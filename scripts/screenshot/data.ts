@@ -1302,6 +1302,31 @@ export function SIM_BULK_DONE_IDS(count: number): string[] {
 }
 
 /**
+ * The Done records for `SIM_BULK_DONE_THREADS`: every bulk Done card is past
+ * the default 2-day archive threshold, so the Done column's broom proposes
+ * the whole fixture. Without records `sweepCandidatesForDoneColumn` never
+ * sees a done stamp and the density fixture can only be measured for its
+ * render weight, never swept.
+ */
+export function SIM_BULK_DONE_RECORDS(
+  count: number,
+  now: number = SIM_NOW,
+  /** How many of the count are past the archive threshold (default all). */
+  eligible: number = count,
+): Record<string, { doneAt: string }> {
+  return Object.fromEntries(
+    Array.from({ length: count }, (_, i) => [
+      `thr_bulkdone_${i}`,
+      {
+        doneAt: new Date(
+          now - (i < eligible ? 3 + (i % 30) : 0.25) * DAY,
+        ).toISOString(),
+      },
+    ]),
+  );
+}
+
+/**
  * The Zoom-to-family GIF fixture (`?zoomfamily=1` on top of `?demo=1`): a
  * 24-child family the README's animated capture right-clicks. The card's
  * fold reads "24 child threads", plainly past the 20-child bar the shot

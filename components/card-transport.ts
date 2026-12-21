@@ -55,6 +55,22 @@ export const TRANSPORT_GROW_EASE = "cubic-bezier(0.3, 0.75, 0.4, 1)";
  */
 export const TRANSPORT_BATCH_CAP = 12;
 
+/**
+ * Whether a live sweep run is a BULK run whose per-card transports should be
+ * suppressed. The batch cap above is per commit, and a sweep lands in
+ * batches: the idle arm commits six cards per state write, so a 50-card run
+ * never trips the cap even though fifty dissolves play back to back. Treat
+ * the run (its frozen candidate total) as the animation unit instead: past
+ * the cap the board drops per-card feedback for the run and leaves the
+ * sweep pill's progress and the final notice as the signal. A run at or
+ * below the cap (a handful of cards) keeps today's dissolve.
+ */
+export function sweepSuppressesTransport(
+  sweepRun: { total: number } | null | undefined,
+): boolean {
+  return sweepRun !== null && sweepRun !== undefined && sweepRun.total > TRANSPORT_BATCH_CAP;
+}
+
 // ── The zoom variant (shrink out / grow in) ───────────────────────────────
 // A second lane-move animation alongside the transporter dissolve: a card
 // leaving a lane zooms OUT (scales down like it is receding into a portal)

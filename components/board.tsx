@@ -98,6 +98,7 @@ import {
   collapseRunTransports,
   runUnits,
   withClosingLanes,
+  sweepSuppressesTransport,
   TRANSPORT_BATCH_CAP,
   TRANSPORT_COLLAPSE_MS,
   TRANSPORT_EASE,
@@ -1208,6 +1209,19 @@ function BoardBase({
     new Map<string, { sizePx: number; marginStartPx: string; marginEndPx: string }>(),
   );
 
+  // The bulk sweep's animation gate (components/card-transport
+  // sweepSuppressesTransport): a live run over the batch cap is the animation
+  // unit, not its commits. The ref latches for the run AND for the commit
+  // that turns the run off — the last batch's state write and setSweepRun(null)
+  // can land in one React render, and that trailing commit must not leave one
+  // lone dissolve at the end. The clear effect sits AFTER the lane-diff effect
+  // so that render sees the latch still set, then releases it for later moves.
+  const sweepSuppresses = sweepSuppressesTransport(sweepRun);
+  const sweepSuppressRef = useRef(false);
+  useLayoutEffect(() => {
+    if (sweepSuppresses) sweepSuppressRef.current = true;
+  }, [sweepSuppresses]);
+
   // Diff the lane map. A grouping change re-derives EVERY lane at once and
   // reads as a view switch — never a wall of wipes — so it re-seeds the
   // snapshot without planning. The batch cap catches the other whole-board
@@ -1286,6 +1300,17 @@ function BoardBase({
       prevGroupBoxOfRef.current = null;
       return;
     }
+    if (sweepSuppressRef.current) {
+      // A bulk sweep is in flight (or this is its trailing commit): the run's
+      // per-card transports — ghost, wipe, arrival clip, slot grow/collapse,
+      // and the neighbour slide those layout animations cause — are skipped
+      // for every batch. The snapshots above already advanced to this commit,
+      // so the first single move AFTER the run diffs against the landed board
+      // and dissolves normally. Any play already in flight is cleared rather
+      // than left to finish inside the run.
+      clearTransportPlays();
+      return;
+    }
     const rawMoves = planLaneTransports(prev, prevThreads, columns, prevColumns ?? columns, prevDisplayIds.size === 0 ? undefined : prevDisplayIds);
     const moves = collapseRunTransports(
       rawMoves,
@@ -1321,7 +1346,41 @@ function BoardBase({
     ]);
     // The transports state update re-renders BEFORE paint; the wipes below
     // start in the same commit's effect so nothing flashes half-drawn.
-  }, [columns, groupBoxOf, boxesForLane, doneIds]);
+  }, [columns, groupBoxOf, boxesForLane, doneIds, sweepSuppresses]);
+
+  // Release the bulk-sweep latch AFTER the lane-diff effect had its look at
+  // the render that ended the run: the next isolated move dissolves again.
+  useLayoutEffect(() => {
+    if (!sweepSuppresses) sweepSuppressRef.current = false;
+  }, [sweepSuppresses]);
+
+  /** Cancel every in-flight transport play (the bulk-sweep gate). */
+  const clearTransportPlays = () => {
+    // Nothing in flight: return before touching state. Calling the state
+    // updater on every suppressed commit still costs a render pass on a
+    // single-card archive sweep (measured: 52 extra commits on Done archive).
+    if (
+      transportTimersRef.current.size === 0 &&
+      transportAnimsRef.current.size === 0 &&
+      transportSparkAnimsRef.current.size === 0 &&
+      transportMetricsRef.current.size === 0
+    ) {
+      return;
+    }
+    for (const timers of transportTimersRef.current.values()) {
+      for (const timer of timers) clearTimeout(timer);
+    }
+    transportTimersRef.current.clear();
+    for (const animation of transportAnimsRef.current.values()) animation.cancel();
+    transportAnimsRef.current.clear();
+    for (const animations of transportSparkAnimsRef.current.values()) {
+      for (const animation of animations) animation.cancel();
+    }
+    transportSparkAnimsRef.current.clear();
+    transportMetricsRef.current.clear();
+    transportElsRef.current.clear();
+    setTransports((current) => (current.length === 0 ? current : []));
+  };
 
   /** Cancel one transport's phase timers (a re-target or unmounting). */
   const cancelTransportTimers = (threadId: string) => {

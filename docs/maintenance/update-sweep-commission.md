@@ -1,0 +1,119 @@
+# The update sweep commission
+
+This is the whole text a scheduled update sweep run needs. Everything mechanical is `scripts/update-sweep.mjs`; the judgement calls stay with you: choosing a reviewable wave, deciding whether a migration fits in one run, reading a red gate, and writing the report. The sweep keeps `dev` current on security advisories, dependency updates, version pins, and Dependabot pull requests. It never cuts a release, never touches `main` directly, and never merges a release PR.
+
+## 1. Preflight, survey, and the quiet no-op
+
+Work in the main checkout at `/Users/cristos/Documents/code/bb-plugin-focus-board`, on `dev`. Before touching anything, run the survey in dry-run mode and read the whole plan:
+
+```sh
+node scripts/update-sweep.mjs run --dry-run
+```
+
+The script refuses a dirty tree, an in-flight merge (`.git/MERGE_HEAD` present), or a checkout on `main`. It fetches `origin`, checks that `dev` contains `origin/dev`, then reads `npm audit --json`, `npm outdated --json`, open pull requests against `dev`, the package manifests, the lockfile, and `docs/tech-debt/*.md`. It writes nothing and runs no mutating command. If the tree is not clean or a merge is in flight, stop and report; wait for the other landing rather than barging over it.
+
+A run with nothing to do ends with the script's one short line:
+
+```text
+update sweep: nothing to do — no advisories, no outdated packages, no Dependabot PRs, no pin drift
+```
+
+Say that one line and stop. Cut nothing, open nothing, merge nothing, notify nobody.
+
+For a run with work, capture the before counts as JSON so the final report has them:
+
+```sh
+node scripts/update-sweep.mjs survey --json
+```
+
+The `audit.total`, `updates` length, and per-kind counts are the before numbers.
+
+## 2. Dependabot pull requests
+
+On every run, list open Dependabot pull requests against `dev`. The survey names each open PR and whether it is Dependabot, a release PR, or foreign. Release PRs (finalize and re-arm) and foreign PRs are never touched: do not merge them, do not rebase them, do not comment on them. The sweep does not own them.
+
+For each Dependabot PR:
+
+- **Check whether it is current.** If `mergeStateStatus` is `BEHIND`, the base moved: refresh the PR before judging it. Prefer `gh pr comment <n> --body "@dependabot rebase"` or `gh pr comment <n> --body "@dependabot recreate"` when Dependabot can do it; if the PR conflicts (`mergeable` is `CONFLICTING` or `mergeStateStatus` is `DIRTY`), recreate it, or close it and land the same bump in the sweep wave when Dependabot cannot. Never force-push.
+- **Run the full gate chain on the PR's merged result** (section 5) before merging. A PR whose gates pass is merged with `gh pr merge <n> --merge`, never squash or rebase, then delete the merged head branch on the remote.
+- **If a security PR needs a version outside its range or a code migration to pass**, make that change in the same work with tests: widen the manifest range deliberately, fix the migrated call site, update the pin or tech-debt note that blocked it, and prove it with the gates. Do not edit tests or gates to force a pass. A pure dependency bump that changes no user-facing behavior gets no changelog bullet.
+- **If it cannot pass**, leave the PR open with a clear report saying why: the failing gate, its exit code, the advisory or breaking change, and the fix that would unblock it. Do not merge a red gate.
+
+When Dependabot's PR covers a bump the sweep also needs, merging the Dependabot PR is the landing for that bump; do not duplicate it in a wave PR.
+
+## 3. Own security and update sweep
+
+Independently of Dependabot, run the sweep against the tree:
+
+- `npm audit --json` for the advisories, both production and development trees.
+- `npm outdated --json` for the newer versions, classified by the script into range-safe and breaking.
+- `npm run gates` for the standing security gates (audit of both trees plus the shipped-code sink scans). A red gate is the truth; never silence, except, or allowlist an advisory outside the dated `ADVISORY_EXCEPTIONS` policy in `scripts/security-gates.mjs`.
+- The pins in section 4.
+
+Fix security advisories first, in the same run when a patched version exists. If an advisory has no patched version, record it as a named follow-up and leave the gate's documented exception path alone unless a real exception is warranted.
+
+Apply updates in reviewable waves, not one giant lockfile dump:
+
+1. **Wave 1 — range-safe within-range updates.** Update the packages the survey lists as range-safe (their `wanted` version is inside the declared `package.json` range), excluding pins blocked by a migration. Update the lockfile for those packages with explicit `npm install <name>@<wanted>...` or `npm update <name>...` commands, so the diff is a named set. Do not let `npm update` pull the pinned SDK or a breaking major in beside them. If the wave changes only development tooling, `npm test`, `npm run typecheck`, `npm run build`, and `npm run gates` must pass; if it touches runtime dependencies or shipped behavior, `npm run release-safety` also runs per section 5. One wave, one PR, one merge.
+2. **Breaking or major updates.** Attempt the necessary code migration and tests when it fits one run and the API surface is small. When it is genuinely a separate multi-file migration (the `@get-bb/plugin-sdk` retirement in `docs/tech-debt/sdk-thread-header-action-retirement.md` is the standing example), do not force it through: record it as a named follow-up in the report, and keep its lockfile pin where it is.
+3. **User-facing changes.** A dependency bump that changes behavior gets an `[Unreleased]` changelog bullet under the existing conventions in `AGENTS.md` and `.agents/agents-md-detail/release.md`: the standing surface heading, a bold lead naming the surface, at most two short sentences, humanizer-clean. Pure dependency bumps, process docs, and scripts earn no bullet.
+
+Land each wave through a PR: branch from `origin/dev`, commit the change, rebase onto `origin/dev`, run the gates, push, `gh pr create --base dev`, link the PR (`focus_board_link_issue`), merge with `gh pr merge --merge`, delete the head branch, then fast-forward the main checkout per section 6. Never merge `dev` locally and never push `dev` outside a PR.
+
+## 4. Pins
+
+A pin is any version the repo freezes or documents rather than letting a range float:
+
+- **`package.json` ranges and exact pins.** Every `dependencies` and `devDependencies` entry is a range (`^`, `~`, `>=`) or an exact version. The script parses each spec and its lockfile resolution. A range-safe update stays inside its declared range; widening a range is a deliberate manifest edit that needs the same gates and a note in the report. An exact pin is never bumped silently: update the manifest and the lockfile together, run the gates, and say so in the report.
+- **`package-lock.json` resolved versions.** The lockfile is the reproducibility pin. Check that resolved versions satisfy the manifest and that no security advisory sits in either tree. Range-safe updates move the lockfile; breaking updates wait for their wave or follow-up.
+- **`engines.bb` and `engines.bbPluginSdk`.** These are supported-host floors, not targets. The script lists them. Raise a floor only when the code now requires the newer host or SDK API; never lower one to make a build pass. Confirm the floor still matches the SDK the lockfile resolves and the host API the plugin actually uses.
+- **Native build approvals in `allowScripts`.** Any native dependency's `name@version` approval must match the lockfile resolution. A bump to that native package updates the `allowScripts` key in the same change, then rebuilds natively per `AGENTS.md`'s install-script gate. The script flags drift between the approval and the lockfile as a pin deviation.
+- **Documented pins and tech-debt notes.** `docs/tech-debt/*.md` may state a lockfile pin (`package-lock.json` pins `@get-bb/plugin-sdk` at `0.6.19`). The script parses that and flags drift against the lockfile. When a pin update forces a code change, the tech-debt note is the migration brief: follow its close-out steps, land the code and tests, then delete the entry. Until then the pin holds and the note stays accurate.
+- **"Latest published" claims in docs.** A tech-debt note that says "Latest published is `X`" is a claim about the registry, not a pin. The script compares it against the registry and reports a stale claim. Refresh the number to the current latest with the measured date in the same sweep change; this is a docs correction, so it earns no changelog bullet. Re-read any surrounding prose that depended on the old number so the upgrade note stays true.
+
+The script's pin report is the checklist: zero drift, no stale claims, and every remaining pin either matches its documented blocker or carries a named follow-up.
+
+## 5. Gates before any merge
+
+Every update, Dependabot PR, or wave PR passes the full gate chain before it merges, and you paste each exit code into the report:
+
+- `npm test`
+- `npm run typecheck`
+- `npm run build`
+- `npm run gates`
+- `npm run release-safety` for any change that touches shipped behavior or runtime dependencies: it builds, runs every UAT suite in `tests/manual`, runs the live smoke against the host, and captures the release screenshots. A failing UAT step stops that update.
+- The relevant UAT suites for UI changes: `npm run uat -- tests/manual/<suite>.yaml`.
+
+Fix the root cause, never suppress warnings, advisories, or failing tests, and never edit a test or gate to force a pass. A red gate stops that update; leave it unmerged and name the failing gate and its exit code in the report. Keep the artifacts when a gate leaves them.
+
+## 6. Authority and hard lines
+
+The sweep may merge its own dependency and Dependabot PRs to `dev` once every gate in section 5 is green, and may open PRs for larger migrations. It holds no broader authority:
+
+- Never commit to `main` directly; `main` moves only by `git merge --ff-only` after a release. Never move or retag a tag, never cut, tag, or publish a release, never back-edit a published changelog section, never merge a release finalize or re-arm PR, never force-push anything.
+- Before touching the main checkout, confirm `git status --porcelain` is empty and `.git/MERGE_HEAD` is absent. If a foreign merge sits in flight, wait for it or stop and report rather than barging over it.
+- Pulling the main checkout forward is always `git fetch && git merge --ff-only origin/dev`; if `--ff-only` refuses, stop and report the divergence. Rebuild and `bb plugin reload focus-board` only when the bundle changed (runtime dependency or shipped code); a devDependency lockfile bump needs neither.
+- Any user-facing change gets its `[Unreleased]` changelog bullet; pure dependency bumps, docs, and scripts get none.
+
+## 7. Report shape
+
+A quiet no-op run ends with the one short line in section 1. A run with work ends with a readable report containing:
+
+- **Merged:** every PR merged this run with its PR number, head branch, and merge commit; which Dependabot PR it was or which wave.
+- **Still open and why:** every Dependabot PR or wave PR left open, the failing gate or migration, and the exit code or reason.
+- **Gate exit codes:** `npm test`, `npm run typecheck`, `npm run build`, `npm run gates`, and `npm run release-safety` when run, plus any UAT suite.
+- **Before and after counts:** the audit vulnerability total and the outdated package count (and per-kind counts) from the JSON survey before the run and after the final merge.
+- **Follow-ups:** the updates deliberately left, each named with its current version, blocking reason, and whether it is pinned, breaking, or a migration deferred to its own work.
+
+The sweep sends no notifications: Focus Board's ntfy channel is disabled by operator ruling. Do not add a notification step.
+
+## 8. When a step fails
+
+Stop at the first failure that cannot be fixed inside the same change, leave the tree clean, and record the step and its reason (`update-sweep:<step>:<reason>` for the script, or the gate's own exit code and failing test) in the thread. Do not retry around a failure, do not hand-edit past a red gate, and never fabricate a green result. Commit or stash nothing halfway: either the wave passes and lands, or the tree returns to `origin/dev` clean and the report names the blocker.
+
+## 9. What the driver will not do
+
+- It does not run `npm test`, `npm run typecheck`, `npm run build`, `npm run gates`, or `npm run release-safety`. The gates are the agent's job; paste their exit codes.
+- It does not apply updates or merge pull requests. It reports the plan and classifies PRs; the agent runs the waves and the merges.
+- It does not judge a migration or write the changelog bullet.
+- It does not notify. Focus Board's ntfy channel is disabled.

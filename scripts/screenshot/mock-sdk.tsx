@@ -10,7 +10,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import type { ComponentType, ReactNode } from "react";
-import { SIM_ATTENTION_THREADS, SIM_BULK_DONE_IDS, SIM_BULK_DONE_THREADS, SIM_BULK_THREADS, SIM_DEMO_THREADS, SIM_DESC_GROUP, SIM_DESC_GROUP_THREADS, SIM_DONE_IDS, SIM_DONE_MORE_THREADS, SIM_DONE_RECORDS, SIM_DONE_YOUNG_THREADS, SIM_DUAL_GROUPS, SIM_DUAL_GROUP_THREADS, SIM_GROUP_FAMILY_GROUPS, SIM_GROUP_FAMILY_THREADS, SIM_IDLE_BUSY_THREADS, SIM_ORCH_FAMILY_THREADS, SIM_OVERVIEW_GROUPS, SIM_OVERVIEW_LINKS, SIM_OVERVIEW_THREADS, SIM_PINNED_GROUP, SIM_PINNED_GROUP_THREADS, SIM_PROJECTS, SIM_PROVIDERS, SIM_SECTIONS, SIM_THREADS, SIM_WORKSPACE_FILES, SIM_WORK_PULSE_GROUPS, SIM_ZOOM_FAMILY_THREADS, type SimProject, type SimThread } from "./data";
+import { SIM_ATTENTION_THREADS, SIM_BULK_DONE_IDS, SIM_BULK_DONE_RECORDS, SIM_BULK_DONE_THREADS, SIM_BULK_THREADS, SIM_DEMO_THREADS, SIM_DESC_GROUP, SIM_DESC_GROUP_THREADS, SIM_DONE_IDS, SIM_DONE_MORE_THREADS, SIM_DONE_RECORDS, SIM_DONE_YOUNG_THREADS, SIM_DUAL_GROUPS, SIM_DUAL_GROUP_THREADS, SIM_GROUP_FAMILY_GROUPS, SIM_GROUP_FAMILY_THREADS, SIM_IDLE_BUSY_THREADS, SIM_ORCH_FAMILY_THREADS, SIM_OVERVIEW_GROUPS, SIM_OVERVIEW_LINKS, SIM_OVERVIEW_THREADS, SIM_PINNED_GROUP, SIM_PINNED_GROUP_THREADS, SIM_PROJECTS, SIM_PROVIDERS, SIM_SECTIONS, SIM_THREADS, SIM_WORKSPACE_FILES, SIM_WORK_PULSE_GROUPS, SIM_ZOOM_FAMILY_THREADS, type SimProject, type SimThread } from "./data";
 import {
   type FractionColumn,
   mintLegacyColumn,
@@ -780,6 +780,16 @@ const ATTENTION = Math.max(0, Number(new URLSearchParams(window.location.search)
 // nearly empty prices an assembly nobody has. 0 (the default) leaves every
 // fixture byte-for-byte what the UAT suites and screenshots depend on.
 const DONE_BULK = Math.max(0, Number(new URLSearchParams(window.location.search).get("done") ?? "0") || 0);
+// `?doneEligible=N` (this probe and the bulk-archive UAT): among the `?done=`
+// fixture, only the first N carry past-threshold Done records; the rest are
+// stamped 6h ago so they render densely in Done but the broom proposes just
+// N — the long-lived workspace where a 50-card sweep runs beside 1,250
+// recently retired cards. Absent => every bulk Done card is eligible.
+const DONE_BULK_ELIGIBLE_PARAM = new URLSearchParams(window.location.search).get("doneEligible");
+const DONE_BULK_ELIGIBLE =
+  DONE_BULK_ELIGIBLE_PARAM === null
+    ? DONE_BULK
+    : Math.max(0, Math.min(DONE_BULK, Number(DONE_BULK_ELIGIBLE_PARAM) || 0));
 // `?zoomfamily=1` (the family-zoom GIF capture only): append the 24-child
 // zoom fixture (data.ts SIM_ZOOM_FAMILY_THREADS) — a parent with far more
 // children than the standard demo families carry, so the right-click →
@@ -1130,7 +1140,7 @@ const mockSdk = {
     // photograph the menu's checked row as well as its unchecked one.
     getPluginMetadata: async ({ threadId }: { threadId: string }) =>
       simDoneIds.has(threadId)
-        ? { done: SIM_DONE_RECORDS[threadId] ?? { doneAt: new Date().toISOString() } }
+        ? { done: simDoneRecords()[threadId] ?? { doneAt: new Date().toISOString() } }
         : {},
     // Restore the most recent archived copy of the thread to the live list.
     unarchive: async ({ threadId }: { threadId: string }) => {
@@ -1146,6 +1156,11 @@ const mockSdk = {
     // The awaited archive the sweep runner uses; the mock moves the thread
     // to the archived set so the harness sweep visibly empties.
     archive: async ({ threadId }: { threadId: string }) => {
+      // The host sidebar action carries the same modeled bridge round trip
+      // as the plugin RPCs when `?rpcLatency=` is set: without it a harness
+      // archive sweep settles every card in one microtask batch, and the
+      // probe (or a UAT) never sees the per-card sequence a live host pays.
+      await perfSleep(RPC_LATENCY_MS);
       const moved = simThreads.find((candidate) => candidate.id === threadId);
       simThreads = simThreads.filter((candidate) => candidate.id !== threadId);
       if (moved !== undefined) {
@@ -1470,6 +1485,13 @@ const simDoneIds = new Set<string>([
   ...SIM_DONE_IDS,
   ...SIM_BULK_DONE_IDS(DONE_BULK),
 ]);
+// The Done-age records the board reads for eligibility and card labels: the
+// base fixtures' records plus the bulk Done fixture's own past-threshold
+// stamps, so `?done=N` is a sweepable lane and not just a dense one.
+const simDoneRecords = (): Record<string, { doneAt: string }> => ({
+  ...SIM_DONE_RECORDS,
+  ...SIM_BULK_DONE_RECORDS(DONE_BULK, undefined, DONE_BULK_ELIGIBLE),
+});
 // Family fold + idle-hide server state, mirroring the server's one KV row
 // (`focus-board:family-state`): { collapsedFamilies, hideIdleChildren },
 // seeded from `?familyState=` (JSON) and mutated by family_state_set/merge.
@@ -1732,7 +1754,7 @@ const simRpcBase = async (method: string, args?: unknown): Promise<unknown> => {
     // handlers below answer with, so the harness's board hydrates through one
     // round trip exactly as the live board does.
     return {
-      done: { doneIds: [...simDoneIds], records: structuredClone(SIM_DONE_RECORDS) },
+      done: { doneIds: [...simDoneIds], records: structuredClone(simDoneRecords()) },
       parks: { parks: {} },
       links: { links: structuredClone(simLinks) },
       acks: { ackIds: [], records: {} },
@@ -1753,7 +1775,7 @@ const simRpcBase = async (method: string, args?: unknown): Promise<unknown> => {
     };
   }
   if (method === "done_list") {
-    return { doneIds: [...simDoneIds], records: structuredClone(SIM_DONE_RECORDS) };
+    return { doneIds: [...simDoneIds], records: structuredClone(simDoneRecords()) };
   }
   if (method === "done_set") {
     // The mark-done write mirrors the real server: the done set mutates,

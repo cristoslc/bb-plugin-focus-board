@@ -36,6 +36,10 @@ the gif shows — is the per-release storyboard manifest at
 `docs/releases/nightly-commission.md`; the contract the driver implements is
 `.agents/agents-md-detail/release.md`.
 
+## Update sweep
+
+**The mechanical update-sweep survey is `node scripts/update-sweep.mjs run --dry-run`.** It owns preflight, the audit/outdated/pin/PR survey, update classification, and the report; the agent keeps the wave decisions, the gates, and the merges. The text a scheduled sweep run follows is `docs/maintenance/update-sweep-commission.md`.
+
 Landing work on `dev`: **every thread rebases its worktree onto `dev`, then
 ships through a pull request on the remote — no thread merges into `dev`
 directly anymore.** The flow: `git fetch origin && git rebase origin/dev`
