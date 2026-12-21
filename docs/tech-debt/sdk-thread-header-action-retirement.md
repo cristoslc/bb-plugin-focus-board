@@ -34,7 +34,7 @@ bb's own Git plugin shows how a dialog rides along. It registers a header action
 
 - `package-lock.json` pins `@get-bb/plugin-sdk` at `0.6.19` (the range is `^0.6.19`). That version declares `experimental_threadHeaderAction` and has no `experimental_threadAction` at all.
 - Swapping the call against it fails the typecheck, measured 2026-12-07: `app.tsx(5373,13): error TS2551: Property 'experimental_threadAction' does not exist on type 'PluginAppSlots'. Did you mean 'experimental_threadHeaderAction'?`
-- `0.6.150` declares `experimental_threadAction<Data = undefined>(registration: PluginThreadActionRegistration<Data>)` and no longer declares the old slot. Latest published is `0.6.237`, same shape.
+- `0.6.150` declares `experimental_threadAction<Data = undefined>(registration: PluginThreadActionRegistration<Data>)` and no longer declares the old slot. Latest published is `0.6.329` (measured 2026-12-20), same shape.
 - The host is not the gate. bb 0.51.0's frontend keeps the new slot, and its bundled Git, thread-list and push-notifications plugins already register actions through it.
 
 So the warning stays until the upgrade lands. Bumping to `0.6.237` and running the typecheck, measured 2026-12-07, breaks six things in three files:
