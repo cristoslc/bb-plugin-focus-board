@@ -2,9 +2,10 @@ version: 1.8.10
 demos:
   - bullet: "**A bulk sweep drops its per-card animations and lets the progress pill carry the run.**"
     gif: docs/screenshots/release-demos/v1.8.10-bulk-sweep-pill-carries-the-run.gif
-    caption: "The dense lane's bulk sweep leaves six cards at a time with no dissolve, slot slide, or row height transition while the amber pill counts the run to the end."
+    caption: "A 49-thread sweep beside a dense Done column: the cards leave six at a time with no dissolve, slot slide, or row height transition while the amber pill counts the run to the end."
     steps:
-      - "goto ?demo=1&groupBy=status&scale=200 (the perf evidence's dense case: 49 eligible threads in Idle · A while ago, past the 12-card cap)"
-      - "arm the lane's sweep pill: it turns amber and names the bulk set and its Done destination"
-      - "confirm: cards leave in six-card batches with no per-card animation while the pill counts N of 49 to the end, then the notice lands and the pill is gone"
+      - "goto ?demo=1&groupBy=status&scale=200&done=1300&rpcLatency=15 (the perf evidence's dense case: 49 eligible threads in Idle · A while ago, past the 12-card cap, host-like write latency)"
+      - "arm the lane's sweep pill: it turns amber and names the bulk set and its Done destination (49 → Done)"
+      - "confirm and film the run at pill counts: the amber pill reads N of 49 with the spinner while the ringed cards leave in batches with no per-card animation"
+      - "run ends: the pill is gone, the notice lands, the lane keeps only its ineligible seeds"
 skips: []
