@@ -804,6 +804,9 @@ export async function main(argv) {
   const p = createSweep({
     root: options.root === null ? REPO_ROOT : resolve(options.root),
     dryRun: options.dryRun,
+    // --json keeps stdout a single parseable document; progress and preflight
+    // lines go to stderr instead.
+    log: options.json ? (line = "") => { if (line !== "") console.error(line); } : undefined,
   });
   p.log(`update-sweep: ${options.command}${p.dryRun ? " (dry run — nothing is written or merged)" : ""}`);
 
