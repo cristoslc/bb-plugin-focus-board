@@ -175,6 +175,7 @@ function sweepFor(
 ) {
   const calls: ExecCall[] = [];
   const transcript: string[] = [];
+  const outs: string[] = [];
   const exec = (command: string, args: string[], options?: { cwd?: string }) => {
     calls.push({ command, args });
     if (command === "npm" && args[0] === "audit") {
@@ -197,10 +198,11 @@ function sweepFor(
     dryRun,
     now: () => new Date(2026, 11, 20),
     log: (line: string) => transcript.push(line),
+    out: (line: string) => outs.push(line),
     warn: (line: string) => transcript.push(line),
     exec,
   });
-  return { p, calls, transcript };
+  return { p, calls, transcript, outs };
 }
 
 function snapshotFiles(root: string): Record<string, string> {
@@ -364,13 +366,13 @@ describe("the sweep against a fixture repo", () => {
   it("leaves the repo byte-identical under --dry-run and prints the plan", async () => {
     const root = fixtureRepo();
     const before = snapshotFiles(root);
-    const { p, calls, transcript } = sweepFor(root, { dryRun: true });
+    const { p, calls, transcript, outs } = sweepFor(root, { dryRun: true });
 
     const outcome = await run(p, { reportPath: "docs/maintenance/report.md" });
 
     expect(outcome.failures).toEqual([]);
     expect(outcome.noop).toBe(false);
-    const text = transcript.join("\n");
+    const text = [...transcript, ...outs].join("\n");
     expect(text).toContain("# Update sweep report — 2026-12-20");
     expect(text).toContain("- audit: 2 vulnerabilities (1 critical, 1 moderate)");
     expect(text).toContain("- outdated: 4 packages (2 range-safe, 2 breaking, 1 pinned)");
@@ -469,10 +471,22 @@ describe("the sweep against a fixture repo", () => {
     expect(transcript.join("\n")).toContain("report written to");
   });
 
+  it("keeps the --json payload on out while progress and preflight stay on log", async () => {
+    const root = fixtureRepo();
+    const { p, transcript, outs } = sweepFor(root, { dryRun: true });
+
+    const outcome = await run(p, { json: true });
+
+    expect(outcome.failures).toEqual([]);
+    expect(transcript.join("\n")).toContain("preflight: ready to sweep");
+    expect(() => JSON.parse(outs.join("\n"))).not.toThrow();
+    expect(JSON.parse(outs.join("\n")).audit.total).toBe(2);
+  });
+
   it("ends a no-op run with one short line and writes nothing", async () => {
     const root = fixtureRepo({ "docs/tech-debt/sdk-thread-header-action-retirement.md": "# Tech debt\n\nAll clean.\n" });
     const before = snapshotFiles(root);
-    const { p, transcript } = sweepFor(root, {
+    const { p, outs } = sweepFor(root, {
       audit: { metadata: { vulnerabilities: { total: 0 } }, vulnerabilities: {} },
       outdated: {},
       prs: [],
@@ -483,9 +497,9 @@ describe("the sweep against a fixture repo", () => {
 
     expect(outcome.failures).toEqual([]);
     expect(outcome.noop).toBe(true);
-    expect(transcript.filter((line: string) => line.trim() !== "").at(-1)).toBe(
+    expect(outs).toEqual([
       "update sweep: nothing to do — no advisories, no outdated packages, no Dependabot PRs, no pin drift",
-    );
+    ]);
     expect(existsSync(join(root, "docs", "maintenance", "report.md"))).toBe(false);
     expect(snapshotFiles(root)).toEqual(before);
   });

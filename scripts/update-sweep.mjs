@@ -57,6 +57,7 @@ export function createSweep({
   dryRun = false,
   now = () => new Date(),
   log = (line = "") => console.log(line),
+  out = log,
   warn = (line) => console.warn(line),
   exec = defaultExec,
   readFile = (path) => readFileSync(path, "utf8"),
@@ -70,6 +71,7 @@ export function createSweep({
     dryRun,
     now,
     log,
+    out,
     warn,
     exec,
     readFile,
@@ -724,13 +726,13 @@ export async function run(p, { reportPath = null, json = false } = {}) {
   }
   const data = await collectSurvey(p);
   if (!data.hasWork) {
-    p.log(NO_OP_LINE);
+    p.out(NO_OP_LINE);
     return { failures: [], survey: data, noop: true };
   }
   if (json) {
-    p.log(JSON.stringify(data, null, 2));
+    p.out(JSON.stringify(data, null, 2));
   } else {
-    p.log(renderReport(data));
+    p.out(renderReport(data));
   }
   if (reportPath !== null) {
     if (p.dryRun) {
@@ -807,6 +809,7 @@ export async function main(argv) {
     // --json keeps stdout a single parseable document; progress and preflight
     // lines go to stderr instead.
     log: options.json ? (line = "") => { if (line !== "") console.error(line); } : undefined,
+    out: options.json ? (line = "") => console.log(line) : undefined,
   });
   p.log(`update-sweep: ${options.command}${p.dryRun ? " (dry run — nothing is written or merged)" : ""}`);
 
@@ -842,8 +845,8 @@ async function surveyOrRun(options, p) {
   if (options.command === "survey") {
     const outcome = await survey(p);
     if (outcome.failures.length === 0) {
-      if (!outcome.survey.hasWork && !options.json) p.log(NO_OP_LINE);
-      else p.log(options.json ? JSON.stringify(outcome.survey, null, 2) : renderReport(outcome.survey));
+      if (!outcome.survey.hasWork && !options.json) p.out(NO_OP_LINE);
+      else p.out(options.json ? JSON.stringify(outcome.survey, null, 2) : renderReport(outcome.survey));
     }
     return outcome;
   }
