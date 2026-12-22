@@ -74,6 +74,7 @@ import {
   familyRootIdOf,
   filterFamilies,
   filterIndividually,
+  matchedThreadCount,
   assembleBoard,
   nestedRowIds,
 } from "./components/nesting";
@@ -3160,11 +3161,12 @@ function BoardPage({ subPath }: { subPath: string }) {
       setProvisionalSpawn(null);
     }
   }, [sidebarThreads, provisionalSpawn]);
-  // Archived riders sit in `searched` when nesting is ON (they stay under
-  // their parent); board-level counts stay live-thread counts.
+  // Keep-and-dim retains a passing family's non-matching members (and any
+  // archived riders) in `searched`; the toolbar's count names only the live
+  // threads that matched the filters, never the dimmed context.
   const boardCount = useMemo(
-    () => searched.filter((thread) => !thread.isArchived).length,
-    [searched],
+    () => matchedThreadCount(searched, dimmedIds),
+    [searched, dimmedIds],
   );
   const emptyBecauseFiltered = liveThreads.length > 0 && boardCount === 0 && anyFilterActive;
 

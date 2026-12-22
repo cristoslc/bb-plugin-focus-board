@@ -11,6 +11,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+#### The board
+
+- **The toolbar thread count shows only the threads matching the active filters, not dimmed family context.** Dimmed family members stay on the board as context, and the two idle-age sets now read as a partition instead of both showing 260+.
+
 ## [1.8.10] - 2026-12-21
 
 ### Added

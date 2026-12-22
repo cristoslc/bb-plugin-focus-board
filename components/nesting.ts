@@ -1363,6 +1363,24 @@ export function filterFamilies(
 }
 
 /**
+ * The threads that actually matched the filters: the kept set minus the
+ * dimmed family context retained only to render a passing family whole. The
+ * toolbar's "N threads" count reads this instead of the raw kept set, so a
+ * state filter reports the threads it matched rather than every dimmed
+ * sibling that came along for the family card. Archived threads never count.
+ */
+export function matchedThreadCount(
+  kept: readonly PluginSidebarThread[],
+  dimmedIds: ReadonlySet<string>,
+): number {
+  let count = 0;
+  for (const thread of kept) {
+    if (!thread.isArchived && !dimmedIds.has(thread.id)) count += 1;
+  }
+  return count;
+}
+
+/**
  * R3: per-thread filtering for the flat board (nesting toggle OFF). No
  * family keep, no dimming — each thread passes or fails on its own, and
  * archived threads never render in flat mode. The family scope (Zoom to
