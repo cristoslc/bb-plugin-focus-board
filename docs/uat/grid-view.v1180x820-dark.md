@@ -1,6 +1,6 @@
 # UAT report
 
-_Generated 2026-12-21T08:42:40.332Z by `npm run uat`._
+_Generated 2026-12-22T09:10:47.285Z by `npm run uat`._
 
 ## grid-view (v1180x820-dark)
 
