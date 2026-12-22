@@ -1,0 +1,11 @@
+version: 1.8.11
+demos:
+  - bullet: "**The toolbar thread count shows only the threads matching the active filters, not dimmed family context.**"
+    gif: docs/screenshots/release-demos/v1.8.11-toolbar-count-matches-filters.gif
+    caption: "Checking Idle · A while ago drops the toolbar to the threads the bucket matched while the sweep family's six active workers stay on its card, dimmed as context."
+    steps:
+      - "goto ?demo=1&groupBy=status — the toolbar counts every live thread and the sweep family rides whole in the Working lane"
+      - "open the State filter and check Idle · A while ago"
+      - "close the menu: the toolbar count narrows to the matched idle threads, never the dimmed six"
+      - "the sweep family card keeps its active worker rows on the board, dimmed as context, under the narrowed count"
+skips: []
