@@ -42,6 +42,10 @@
  * - No silent skips. A missing host, an unloaded plugin, a check that cannot
  *   run: all of them exit non-zero with a sentence naming what was expected.
  *   A green run that proved nothing is the failure this gate exists to stop.
+ *   When the board route does not answer, the gate tries the machine's
+ *   automatic host start (scripts/uat/live-smoke-host.mjs) and waits; if the
+ *   host still cannot be brought up the stage is a clean red gate. No branch
+ *   here asks the operator to start anything.
  * - Its own browser context every time (`browser.createBrowserContext`), never
  *   the operator's window, profile, or storage. Nothing here reads or writes a
  *   plugin setting; the panes and the board's pane record live only in that
@@ -63,14 +67,17 @@
  * invocation runs the checks; there is no third state and no override.
  *
  * Honors BB_APP, CHROME_PATH, OUT_DIR (a frames dir; defaults to
- * docs/screenshots/live-smoke/<run>/) and LIVE_SMOKE_REPORT. The report lands
- * at docs/uat/live-smoke.md, in the UAT reports' own shape.
+ * docs/screenshots/live-smoke/<run>/), LIVE_SMOKE_REPORT, and
+ * BB_HOST_START_COMMAND / BB_HOST_WAIT_MS / BB_HOST_POLL_MS for host
+ * provisioning. The report lands at docs/uat/live-smoke.md, in the UAT
+ * reports' own shape.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 import { formatScopeDecision, paneClickScope } from "./live-smoke-scope.ts";
+import { ensureLiveHost } from "./live-smoke-host.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const BOARD_URL = process.env.BB_APP ?? "http://127.0.0.1:38886/plugins/focus-board/board";
@@ -590,16 +597,14 @@ try {
       existsSync(CHROME) ? CHROME : `expected a browser at ${CHROME} (set CHROME_PATH)`,
     );
 
-    let reachable = false;
-    let reachDetail = "";
-    try {
-      const response = await fetch(BOARD_URL, { redirect: "manual" });
-      reachable = response.status >= 200 && response.status < 400;
-      reachDetail = `HTTP ${response.status} from ${BOARD_URL}`;
-    } catch (error) {
-      reachDetail = `no answer from ${BOARD_URL} (${String(error?.message ?? error)}); expected a running bb — set BB_APP if it is not ${BOARD_URL}`;
-    }
-    ok("the host answers the board's route", reachable, reachDetail);
+    const host = await ensureLiveHost({
+      url: BOARD_URL,
+      log: (line) => console.log(line),
+      warn: (line) => console.warn(line),
+    });
+    const reachable = host.ok === true;
+    const reachDetail = host.detail;
+    ok("the host answers the board's route (starting it automatically when needed)", reachable, reachDetail);
     if (!reachable) throw new Error(reachDetail);
 
     browser = await puppeteer.launch({

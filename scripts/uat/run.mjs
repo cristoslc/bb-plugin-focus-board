@@ -33,8 +33,16 @@ import { notifyGateFailure } from "../release-notify.mjs";
 
 const CHROME =
   process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-// Two levels up from scripts/uat/ is the repo root.
-const REPORT_DIR = fileURLToPath(new URL("../../docs/uat/", import.meta.url));
+// Two levels up from scripts/uat/ is the repo root. UAT_REPORT_DIR lets an
+// automated gate chain (release-pipeline) write its evidence under the
+// gitignored docs/release-safety/ tree so tracked docs/uat/ reports do not
+// dirty the release checkout.
+const DEFAULT_REPORT_DIR = fileURLToPath(new URL("../../docs/uat/", import.meta.url));
+const REPORT_DIR = (() => {
+  const override = process.env.UAT_REPORT_DIR;
+  if (typeof override !== "string" || override.trim() === "") return DEFAULT_REPORT_DIR;
+  return override.endsWith("/") ? override : `${override}/`;
+})();
 
 const suites = process.argv.slice(2).filter((a) => !a.startsWith("-"));
 // No args → every suite in tests/manual, in name order (the README's

@@ -170,6 +170,45 @@ describe("finalizeChangelog", () => {
   });
 });
 
+describe("marketplace range check", () => {
+  it("covers versions with caret, tilde and comparator ranges including npm's 0.x caret rule", () => {
+    expect(plan.rangeCoversVersion("^1.0.0", "1.8.12")).toBe(true);
+    expect(plan.rangeCoversVersion("^1.8.12", "1.8.12")).toBe(true);
+    expect(plan.rangeCoversVersion("^0.3.1", "0.3.9")).toBe(true);
+    expect(plan.rangeCoversVersion("^0.3.1", "0.4.0")).toBe(false);
+    expect(plan.rangeCoversVersion("~1.2.0", "1.2.9")).toBe(true);
+    expect(plan.rangeCoversVersion("~1.2.0", "1.3.0")).toBe(false);
+    expect(plan.rangeCoversVersion(">=0.3.1 <0.4.0", "0.3.9")).toBe(true);
+    expect(plan.rangeCoversVersion(">=0.3.1 <0.4.0", "0.4.0")).toBe(false);
+    expect(plan.rangeCoversVersion("*", "9.9.9")).toBe(true);
+  });
+
+  it("turns a missing, unparseable or too-narrow marketplace range into named problems", () => {
+    expect(
+      plan.checkMarketplaceEntry({ entry: { source: { git: { range: "^1.0.0" } } }, version: "1.8.12" }),
+    ).toMatchObject({ covers: true, problems: [] });
+    expect(
+      plan
+        .checkMarketplaceEntry({ entry: {}, version: "1.8.12" })
+        .problems.map((problem: { reason: string }) => problem.reason),
+    ).toEqual(["marketplace:missing-range"]);
+    expect(
+      plan
+        .checkMarketplaceEntry({ entry: { source: { git: { range: "latest" } } }, version: "1.8.12" })
+        .problems.map((problem: { reason: string }) => problem.reason),
+    ).toEqual(["marketplace:unparseable-range"]);
+    const narrow = plan.checkMarketplaceEntry({
+      entry: { source: { git: { range: "^0.3.1" } } },
+      version: "0.4.0",
+    });
+    expect(narrow.problems.map((problem: { reason: string }) => problem.reason)).toEqual([
+      "marketplace:range-outside-version",
+    ]);
+    expect(narrow.problems[0].detail).toContain("^0.3.1");
+    expect(narrow.problems[0].detail).toContain("0.4.0");
+  });
+});
+
 describe("release notes", () => {
   const markdown = plan.finalizeChangelog({ markdown: CHANGELOG, version: "1.3.0", date: "2026-11-11" }).markdown;
   const notes = plan.renderReleaseNotes({

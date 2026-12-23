@@ -28,17 +28,23 @@ Never create or retarget a `node_modules` symlink inside this repo's checkouts. 
 
 **The mechanical release steps are one driver:
 `node scripts/release-pipeline.mjs run` (dry-run it first).** It owns
-preflight, the finalize commit, the tag, the release page, the demo uploads,
-the re-arm and the post-release checks, and it pauses at each PR merge instead
-of merging for you. The one judgement call — which bullet gets a gif and what
-the gif shows — is the per-release storyboard manifest at
-`docs/releases/<version>/storyboard.yaml`. The text a nightly run follows is
+preflight, the deterministic marketplace range check, the full
+release-safety gate chain (tests, typecheck, build, gates, UAT, live smoke,
+release shots), the finalize commit and its automatic PR merge on the green
+chain, the tag, the release page, the demo uploads, the re-arm commit and its
+automatic PR merge, and the post-release checks. It never pauses for an
+operator: a green deterministic gate chain is the complete merge authority and
+a red gate blocks the release cleanly with the gate named (operator ruling
+2026-12-22). The one judgement call — which bullet gets a gif and what the gif
+shows — is the per-release storyboard manifest at
+`docs/releases/<version>/storyboard.yaml`; the visual-style review is a
+non-blocking report, never a safety gate. The text a nightly run follows is
 `docs/releases/nightly-commission.md`; the contract the driver implements is
 `.agents/agents-md-detail/release.md`.
 
 ## Update sweep
 
-**The mechanical update-sweep survey is `node scripts/update-sweep.mjs run --dry-run`.** It owns preflight, the audit/outdated/pin/PR survey, update classification, and the report; the agent keeps the wave decisions, the gates, and the merges. The text a scheduled sweep run follows is `docs/maintenance/update-sweep-commission.md`.
+**The mechanical update-sweep survey is `node scripts/update-sweep.mjs run --dry-run`.** It owns preflight, the audit/outdated/pin/PR survey, update classification, the required deterministic gate chain, and the report; the agent keeps the wave decisions and runs the gates and merges, with a green deterministic chain as the complete authority and a red gate blocking that update cleanly (never an operator escalation; operator ruling 2026-12-22). The text a scheduled sweep run follows is `docs/maintenance/update-sweep-commission.md`.
 
 Landing work on `dev`: **every thread rebases its worktree onto `dev`, then
 ships through a pull request on the remote — no thread merges into `dev`

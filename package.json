@@ -13,6 +13,7 @@
     "release-shots": "node scripts/uat/release-shots.mjs",
     "prelive-smoke": "node scripts/check-node-modules.mjs",
     "live-smoke": "node scripts/uat/live-smoke.mjs",
+    "style-review": "node scripts/uat/style-review.mjs",
     "release-safety": "node scripts/release-safety.mjs",
     "perf:load": "node scripts/perf/load-bench.mjs",
     "perf:sweep": "node scripts/perf/sweep-latency.mjs",

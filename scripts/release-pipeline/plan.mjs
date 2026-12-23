@@ -75,6 +75,131 @@ export function tagName(tag) {
   return tag.startsWith("v") ? tag : `v${tag}`;
 }
 
+function parseRangeVersion(raw) {
+  const match = /^v?(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?$/.exec(String(raw).trim());
+  if (match === null) return null;
+  return { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]) };
+}
+
+function compareParsed(left, right) {
+  for (const key of ["major", "minor", "patch"]) {
+    if (left[key] !== right[key]) return left[key] < right[key] ? -1 : 1;
+  }
+  return 0;
+}
+
+/**
+ * Whether a marketplace `source.git.range` covers a release version.
+ * Supports the caret and tilde ranges the marketplace uses plus comparator
+ * sets (`>=0.3.1 <0.4.0`), with npm's 0.x caret semantics: on 0.x a caret
+ * pins the minor, from 1.0 on it pins the major. Throws PlanError on a range
+ * shape this parser does not know, so an unparseable range is a named red
+ * gate rather than a guessed pass.
+ */
+export function rangeCoversVersion(range, version) {
+  if (typeof range !== "string" || range.trim() === "") {
+    throw new PlanError("marketplace:unparseable-range", "the marketplace range is empty");
+  }
+  const target = parseRangeVersion(version);
+  if (target === null) {
+    throw new PlanError("marketplace:unparseable-range", `"${version}" is not a release version`);
+  }
+  const tokens = range.trim().replace(/,/g, " ").split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) {
+    throw new PlanError("marketplace:unparseable-range", "the marketplace range is empty");
+  }
+  for (const token of tokens) {
+    if (token === "*") continue;
+    const match = /^(>=|<=|>|<|=|\^|~)?v?(\d+)\.(\d+)\.(\d+)$/.exec(token);
+    if (match === null) {
+      throw new PlanError(
+        "marketplace:unparseable-range",
+        `"${range}" is not a supported semver range (token "${token}")`,
+      );
+    }
+    const operator = match[1] ?? "=";
+    const base = { major: Number(match[2]), minor: Number(match[3]), patch: Number(match[4]) };
+    const cmp = compareParsed(target, base);
+    let ok = false;
+    switch (operator) {
+      case "=":
+        ok = cmp === 0;
+        break;
+      case ">=":
+        ok = cmp >= 0;
+        break;
+      case ">":
+        ok = cmp > 0;
+        break;
+      case "<=":
+        ok = cmp <= 0;
+        break;
+      case "<":
+        ok = cmp < 0;
+        break;
+      case "~":
+        ok = cmp >= 0 && target.major === base.major && target.minor === base.minor;
+        break;
+      case "^":
+        if (cmp < 0) ok = false;
+        else if (base.major > 0) ok = target.major === base.major;
+        else if (base.minor > 0) ok = target.major === 0 && target.minor === base.minor;
+        else ok = target.major === 0 && target.minor === 0 && target.patch === base.patch;
+        break;
+      default:
+        ok = false;
+    }
+    if (!ok) return false;
+  }
+  return true;
+}
+
+/**
+ * The deterministic half of the marketplace check (release.md section 4a):
+ * the entry's `source.git.range` must cover the version being released. Copy
+ * and overview accuracy stay a non-blocking judgement report; this is the
+ * distribution gate.
+ */
+export function checkMarketplaceEntry({ entry, version }) {
+  const range = entry?.source?.git?.range;
+  if (typeof range !== "string" || range.trim() === "") {
+    return {
+      range: null,
+      covers: false,
+      problems: [
+        {
+          reason: "marketplace:missing-range",
+          detail: "the marketplace entry carries no source.git.range to resolve installs through",
+        },
+      ],
+    };
+  }
+  let covers;
+  try {
+    covers = rangeCoversVersion(range, version);
+  } catch (error) {
+    const planError = error instanceof PlanError ? error : new PlanError("marketplace:unparseable-range", String(error));
+    return {
+      range,
+      covers: false,
+      problems: [{ reason: planError.reason, detail: planError.detail }],
+    };
+  }
+  if (!covers) {
+    return {
+      range,
+      covers: false,
+      problems: [
+        {
+          reason: "marketplace:range-outside-version",
+          detail: `marketplace source.git.range "${range}" does not cover ${version}; bump the range in a marketplace PR before releasing`,
+        },
+      ],
+    };
+  }
+  return { range, covers: true, problems: [] };
+}
+
 // ---------------------------------------------------------------------------
 // CHANGELOG.md
 // ---------------------------------------------------------------------------

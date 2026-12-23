@@ -184,6 +184,7 @@ merging into `dev`, releasing, changelog writing, or tagging.
 
 - `npm test` — the full suite, including the version-lockstep and
   whats-new tests.
+- `npm run typecheck` — the TypeScript check must stay clean.
 - `npm run build` — the plugin must build into `dist/`. `dist/` is
   gitignored; it is never committed.
 - `npm run gates` — the standing security gates (certification item 10):
@@ -195,8 +196,42 @@ merging into `dev`, releasing, changelog writing, or tagging.
 
 ## 2b. Release-safety gate (required before tagging a nightly release)
 
-- `npm run release-safety` — it builds, runs every automated UAT suite in
-  `tests/manual` against the real app (reports land in `docs/uat/`), runs the
+### Safe-automation rule
+
+Operator ruling, 2026-12-22: no automation run hands a safety decision to the
+operator, waits for operator approval, or relies on an operator step to make a
+release or update safe.
+
+- A green deterministic gate chain is the complete authority to merge and
+  ship. `scripts/release-pipeline.mjs run` runs the full chain itself, runs the
+  stamp gates on the finalize and re-arm commits, and merges its own finalize
+  and re-arm PRs on the green result. It never pauses and has no operator
+  approval step.
+- A red gate blocks that release cleanly: the failing gate and exit code are
+  recorded (`release-safety:<stage>`, `release-pipeline:<step>:gate`), the tree
+  is left clean, and the run stops. A red gate is not an escalation.
+- Deterministic safety gates: `npm test`, `npm run typecheck`, `npm run build`,
+  `npm run gates` (npm audit for production and dev trees plus the shipped-code
+  sink scans), every UAT suite in `tests/manual` (`npm run uat`), the live
+  smoke's six checks, the release-shots deterministic evidence checks, the
+  marketplace range check, storyboard manifest validation, and `verify`'s
+  release-page/tag/main/assets/dev checks. `npm run release-safety` runs the
+  whole tree-side chain.
+- Visual-style exception: taste and appearance judgment is the one allowed
+  non-deterministic check, and it is non-blocking. `npm run style-review`
+  (`scripts/uat/style-review.mjs`) writes a style report and always exits 0; a
+  missing or erroring vision dispatch records `style-review: UNAVAILABLE` and
+  the release continues. A SHOT-BROKEN style note is reported for a follow-up,
+  never used as a safety gate and never turned into an operator escalation.
+  A functional defect a style check notices must be covered by a deterministic
+  test, UAT step, live-smoke check, or release-shots evidence check.
+
+### The chain
+
+- `npm run release-safety` — it runs the node_modules guard, `npm test`,
+  `npm run typecheck`, `npm run build`, `npm run gates`, every automated UAT
+  suite in
+  `tests/manual` against the real app (reports land under `docs/release-safety/uat/`), the
   live smoke against the installed host, and captures nineteen harness
   screenshots into `docs/release-safety/`: the
   board and the open thread pane at desktop 1920×1080, narrow desktop
@@ -206,9 +241,13 @@ merging into `dev`, releasing, changelog writing, or tagging.
   palette collapses into a header toggle); the empty-workspace board a
   first-run operator sees (`?empty=1`) at desktop and phone; a light-theme
   board; and the settings modal's Behavior and Appearance tabs, the
-  What's-new modal, and the new-thread modal at desktop. Any failing UAT
-  step stops the release: fix it in a normal landing, never by editing a
-  suite green on release day.
+  What's-new modal, and the new-thread modal at desktop. Any failing stage or
+  UAT step stops the release: fix it in a normal landing, never by editing a
+  suite green on release day. The chain's UAT and live-smoke evidence goes
+  under the gitignored `docs/release-safety/` tree (`UAT_REPORT_DIR`,
+  `LIVE_SMOKE_REPORT`, `OUT_DIR` defaults in `scripts/release-safety.mjs`), so
+  running gates cannot dirty the release checkout; a standalone `npm run uat`
+  still writes its reports to `docs/uat/`.
 - The live smoke stage (`scripts/uat/live-smoke.mjs`, spawned in its release
   mode with `--release`) is the one gate that leaves the tree: six checks
   against the host serving focus-board, in a browser context of its own, of
@@ -222,26 +261,36 @@ merging into `dev`, releasing, changelog writing, or tagging.
   (`scripts/uat/live-smoke-scope.ts`): it prints the decision and stands down
   only when no bullet names the pane, the click path, a pane header, a thread
   page, the Focus Board thread menu, or a keyboard shortcut. A host that is
-  not answering is a FAILED stage naming the URL, never a skip: start bb and
-  rerun, or stop and report the cut as unverified. Its report is
+  not answering is provisioned deterministically
+  (`scripts/uat/live-smoke-host.mjs`): the stage probes the route, runs
+  `BB_HOST_START_COMMAND` when set (default `open -a bb` on macOS when the app
+  is installed), polls up to `BB_HOST_WAIT_MS` (30000ms default), and fails as
+  a clean red gate naming the URL if the host cannot be brought up. The stage
+  never instructs an operator to start anything. Its report is
   `docs/uat/live-smoke.md`, its frames are
   `docs/screenshots/live-smoke/<run>/`, and it lists every thread it opened
   with the read state it saw, because a live run marks threads read. Check 3
   asserts one pane ruling on purpose (`NAVIGATED_PANE_RULING` in the
   script): when the always-replace rule lands, the check goes red and the
   constant is the one-line flip.
-- The screenshots get a judgement pass before tagging. A non-vision agent
-  asks a vision-capable model per its vision-dispatch spoke
-  (`llm -m cove/infinite:small:vision -f <prompt-file> -a <shots...>`,
-  falling back to `llm -m kimi-k2.7-code:cloud` and then `kimi`,
-  cove/vision:super-ultra-heavy, as the verified fallbacks when the first dispatch
-  errors), demanding a SHOT-OK or SHOT-BROKEN verdict with a reason per
-  image. Lanes that
-  continue past the right edge under horizontal scrolling are normal for
-  the board; SHOT-BROKEN is for unreadable or clipped-mid-word text at a
-  real width, overlapping elements, missing board sections, collapsed or
-  unrenderable layout, or a pane that fails to open. Any SHOT-BROKEN
-  verdict stops the release.
+- The release-shots stage has deterministic evidence checks
+  (`scripts/uat/shot-evidence.mjs`): every expected shot file exists, is a
+  readable PNG at the viewport's scaled pixel dimensions, meets the minimum
+  size, and shows its structural facts (board lane sections and cards; the
+  empty-state status region; the opened in-panel pane inside the viewport; the
+  filter ribbon; the modal dialog on screen). A broken capture, missing
+  section, collapsed layout, pane that fails to open, or off-screen modal
+  fails the stage red.
+- The visual-style review is separate and non-blocking: run
+  `npm run style-review` after the chain; it dispatches the shots with the
+  verified vision models (`cove/infinite:small:vision`, then
+  `kimi-k2.7-code:cloud`, `kimi`, `cove/vision:super-ultra-heavy`) and writes
+  `docs/release-safety/style-verdicts.txt`. Missing `llm` or every erroring
+  dispatch is recorded as unavailable; SHOT-OK/SHOT-BROKEN lines are style
+  notes for the report card and follow-ups, not gates. A style note never
+  blocks a release and never escalates to the operator; a functional defect it
+  notices must become a deterministic test, UAT step, live-smoke check, or
+  release-shots evidence check.
 - Each gate run verifies the harness answering its fixed port belongs to
   this run before anything is captured: the shared starter
   (`scripts/uat/harness.mjs`) hands its vite a per-run identity token and
@@ -249,7 +298,7 @@ merging into `dev`, releasing, changelog writing, or tagging.
   another tree's gate run, or by a stray harness from an earlier session,
   fails the run loudly instead of producing wrong-tree evidence (issue
   #116).
-- On any gate failure, keep the artifacts (`docs/uat/` and `docs/release-safety/`) for the follow-up, leave the tree clean, and notify: the gate publishes one message naming the failed gate and its verdict to the operator's ntfy topic, so the failure reaches the operator even when a thread's own report arrives truncated. The channel is the contract in `~/.agents/agents-md-detail/ntfy.md`; config lives in the gitignored `~/.config/focus-board/ntfy.env` (`NTFY_TOPIC` required, `NTFY_TOKEN` and `NTFY_SERVER` optional, `NTFY_ENV_FILE` relocates it). `scripts/release-safety.mjs` runs the chain stage by stage and names the failed stage (`release-safety:build`, `release-safety:uat`, and so on), `npm run gates`, `npm run uat`, and `npm run release-shots` notify on their own when run directly, and a nested gate stays quiet so a `release-safety` run sends exactly one message. No `NTFY_TOPIC` is a silent no-op, so an offline checkout and CI without secrets are unaffected; a publish failure is logged and never changes the gate's exit code.
+- On any gate failure, keep the artifacts (`docs/release-safety/` and, for a standalone `npm run uat`, `docs/uat/`) for the follow-up, leave the tree clean, and notify: the gate publishes one message naming the failed gate and its verdict to the operator's ntfy topic, so the failure reaches the operator even when a thread's own report arrives truncated. The channel is the contract in `~/.agents/agents-md-detail/ntfy.md`; config lives in the gitignored `~/.config/focus-board/ntfy.env` (`NTFY_TOPIC` required, `NTFY_TOKEN` and `NTFY_SERVER` optional, `NTFY_ENV_FILE` relocates it). `scripts/release-safety.mjs` runs the chain stage by stage and names the failed stage (`release-safety:build`, `release-safety:uat`, and so on), `npm run gates`, `npm run uat`, and `npm run release-shots` notify on their own when run directly, and a nested gate stays quiet so a `release-safety` run sends exactly one message. No `NTFY_TOPIC` is a silent no-op, so an offline checkout and CI without secrets are unaffected; a publish failure is logged and never changes the gate's exit code.
 
 ## 3. Finalize commit (on the dev lineage)
 
@@ -257,10 +306,13 @@ If your branch doesn't contain `origin/dev` yet, rebase it onto
 `origin/dev` first (section 1's flow) — the rebase always lands before that
 PR is opened, never after. One finalize commit, subject `Release X.Y.Z: <user-facing summary>` (the summary
 condenses the changelog's lead item — same wording rules as the What's-new
-entry below), riding its own PR per the standard flow.
-`node scripts/release-pipeline.mjs finalize` writes exactly this commit
-(`run` sequences it with the rest; the nightly text is
-`docs/releases/nightly-commission.md`):
+entry below), riding its own PR. `node scripts/release-pipeline.mjs finalize`
+writes exactly this commit on its own branch; `run` then runs the stamp gates
+(`npm test`, `npm run typecheck`, `npm run build`, `npm run gates`), pushes the
+branch, opens the PR, merges it with `gh pr merge --merge` on the green
+deterministic chain, deletes the merged head branch, and fast-forwards the
+main checkout's `dev` — no operator merge step and no pause. The nightly text
+is `docs/releases/nightly-commission.md`. The commit carries:
 
 1. **Decide the number**: strip the `-dev` suffix and that is the version —
    correct it first if the unreleased work warrants a different bump than
@@ -287,7 +339,10 @@ else should ride in it.
   and dev have diverged — stop and reconcile instead of papering over it
   with a merge commit.
 - Tag the finalize commit (which is now main's tip):
-  `git tag -a vX.Y.Z -m "Release X.Y.Z: <summary>"`. Never move a tag: bb
+  `git tag -a vX.Y.Z -m "Release X.Y.Z: <summary>"`. In `release-pipeline.mjs
+  run` the green full gate chain sets the run's tag authorization, so the
+  nightly needs no separate `--yes`; a standalone `tag` invocation still
+  requires `--yes`. Never move a tag: bb
   records the tag plus the commit it pointed at and refuses the plugin if a
   tag is ever retargeted. A fix after tagging is a new version, not a
   retag. Tag signing is automatic (section 7a).
@@ -324,11 +379,17 @@ Focus Board is listed on the bb community marketplace
 marketplace installs resolve through its `source.git.range` — every cut
 therefore includes a marketplace check before the cut is reported done:
 
-- Verify the release reaches marketplace installs: fetch
+- **Deterministic check (automated gate):** `scripts/release-pipeline.mjs`
+  `marketplace` fetches
   `https://raw.githubusercontent.com/get-bb/marketplace/main/entries/focus-board.json`
-  and confirm `source.git.range` covers the version being tagged. The range
+  and requires `source.git.range` to cover the version being released (the same
+  checker runs in `verify`); `verify` also requires the release tag on origin,
+  main at the tag's commit, and every release asset URL answering 200. A failed
+  range check blocks the release cleanly before any commit is made
+  (`marketplace:range-outside-version`, `marketplace:entry-unreachable`); it is
+  a deterministic red gate, never an operator question. The range
   is a tracking contract, not a per-release pin: the marketplace README says "Use a new marketplace pull request for a source, name, or brand change", and the bb `submit-a-plugin` skill says "A compatible release within an existing tracking range usually needs no new marketplace pull request" — compatible releases are meant to flow without any marketplace PR. Whether a bump is required follows caret semantics, which differ by major: on 0.x a caret pins the minor (`^0.3.1` means `>=0.3.1 <0.4.0` — the "`^0.3.1` covers everything below 1.0.0" assumption written here first was wrong, caught the same day by this check), so every 0.x minor cut must raise the range; from 1.0 on, a caret pins only the major, so `^1.0.0` already covers 1.1.0 and every later 1.x cut. Bump the range only when the released version falls outside it: every 0.x minor, each major, and any deliberate floor raise. The per-cut bump mandate that stood here until v1.1.0 (2026-10-09) was leftover 0.x rigor — the file-manager and doc-review entries that carried the pattern (`^0.9.1`, `^0.3.0`) were cut while their plugins were 0.x, where the bump was functionally required; PR #481's `^0.3.1` → `^0.9.0` bump rode v0.9.0 before this repo hit 1.0.
-- Verify the listing still describes the release: the entry's short `description` and the `overview/<plugin-id>.md` it references, checked against the section being renamed in §3. This is a drift check, not a churn obligation — an in-range release needs no PR when the listing already covers it. The lever that keeps it that way: `PLUGIN_OVERVIEW.md` is written as a fixed set of capability pillars — "What you get" is a handful of bold-led bullets, rewritten only when a release opens a capability the page lacks, never one bullet per feature; each bullet is an invitation, not a specification — a bold lead, at most two short sentences, no parenthetical inventories, no semicolon chains, and per-release detail lives in CHANGELOG.md and the What's-new feed, and the page links the repo README — the free-to-update front door (screenshots, feature list, install) whose own README links the CHANGELOG, so marketplace-frozen copy never points at a page that itself needs a review to change (the page said so itself since the 2026-10-09 rewrite, 3524 → 2841 chars against the marketplace's hard 4000-char overview cap). The Oct 8 link-chip landing drift the marketplace copy ("`link list|set|clear`" missing from its CLI line) is the cautionary example: it required a listing fix one release later. When drift is user-visible wrong (the store page names a command or behavior that shipped or vanished), open the marketplace PR in the same cut: copy this repo's `PLUGIN_OVERVIEW.md` (kept beside `package.json` for exactly this — it is the author-owned long-form description) verbatim to `overview/focus-board.md`, and refresh the short `description` to match. Only those two fields ever move for a feature refresh; source/brand/tag changes are a fresh review.
+- **Judgement check (non-blocking report, not a safety gate):** whether the entry's short `description` and the `overview/<plugin-id>.md` it references still read true against the section being renamed in §3. This copy review is reported in the run summary for a follow-up; it never blocks a release and never escalates to the operator. This is a drift check, not a churn obligation — an in-range release needs no PR when the listing already covers it. The lever that keeps it that way: `PLUGIN_OVERVIEW.md` is written as a fixed set of capability pillars — "What you get" is a handful of bold-led bullets, rewritten only when a release opens a capability the page lacks, never one bullet per feature; each bullet is an invitation, not a specification — a bold lead, at most two short sentences, no parenthetical inventories, no semicolon chains, and per-release detail lives in CHANGELOG.md and the What's-new feed, and the page links the repo README — the free-to-update front door (screenshots, feature list, install) whose own README links the CHANGELOG, so marketplace-frozen copy never points at a page that itself needs a review to change (the page said so itself since the 2026-10-09 rewrite, 3524 → 2841 chars against the marketplace's hard 4000-char overview cap). The Oct 8 link-chip landing drift the marketplace copy ("`link list|set|clear`" missing from its CLI line) is the cautionary example: it required a listing fix one release later. When drift is user-visible wrong (the store page names a command or behavior that shipped or vanished), open the marketplace PR in the same cut: copy this repo's `PLUGIN_OVERVIEW.md` (kept beside `package.json` for exactly this — it is the author-owned long-form description) verbatim to `overview/focus-board.md`, and refresh the short `description` to match. Only those two fields ever move for a feature refresh; source/brand/tag changes are a fresh review.
 - Marketplace-repo mechanics (learned on the 2026-10-05 refresh, PR #481):
   a changed entry is validated with `npm ci --ignore-scripts && npm run
   build && npm test && npm run check` (`gate:v1` is informational for a
@@ -371,9 +432,14 @@ therefore includes a marketplace check before the cut is reported done:
 
 ## 6. Post-release prep commit (dev-only)
 
-Immediately after promoting, one commit on the dev lineage (riding its own
-PR per the standard flow — section 1's step list, `npm test` is enough here
-since only version stamps move):
+Immediately after promoting, one commit on the dev lineage on its own branch.
+`release-pipeline.mjs run` runs the stamp gates (`npm test`, `npm run
+typecheck`, `npm run build`, `npm run gates`), pushes the branch, opens the
+re-arm PR, merges it with a merge commit on the green deterministic chain,
+deletes the merged head branch, and fast-forwards the main checkout's `dev`.
+That automatic landing replaces the old operator merge step; a red stamp gate
+discards the local commit cleanly and records `release-pipeline:re-arm:gate`.
+The commit carries only:
 
 - `package.json`, root `package-lock.json`, and `APP_VERSION` bumped to the
   next release candidate + `-dev`. The guess defaults to one patch bump

@@ -16,9 +16,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  GATE_COMMANDS,
   createPipeline,
   defaultExec,
+  defaultRunGateChain,
   finalize,
+  landPullRequest,
   preflight,
   rearm,
   run,
@@ -96,6 +99,11 @@ function pipeline({ root, signingKey }, overrides = {}) {
     log: () => {},
     warn: () => {},
     exec,
+    fetchUrl: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ source: { git: { range: "^1.2.0" } } }),
+    }),
     env: { ...process.env, RELEASE_SIGNING_KEY: signingKey },
     ...overrides,
   });
@@ -129,6 +137,10 @@ describe("run --dry-run against a fixture repo", () => {
     expect(text).toContain("plan: gif not captured yet: docs/screenshots/release-demos/v1.3.0-group-frame.gif");
     expect(text).toContain('plan: git commit -m "Re-arm dev at 1.3.1-dev after the 1.3.0 release"');
     expect(text).toContain("plan: gh release view v1.3.0 --json name,tagName,body,assets");
+    expect(text).toContain("plan: run full deterministic gate chain:");
+    expect(text).toContain("plan: fetch https://raw.githubusercontent.com/get-bb/marketplace/main/entries/focus-board.json");
+    expect(text).toContain("plan: gh pr merge <pr> --merge (authorized by the green deterministic gate chain)");
+    expect(text).not.toContain("paused");
 
     expect(git(fixture.root, ["status", "--porcelain"])).toBe("");
     expect(git(fixture.root, ["tag", "--list"])).toBe("v1.2.2");
@@ -335,6 +347,228 @@ describe("upload-demos", () => {
     git(fixture.root, ["rm", "-q", "-r", "docs/releases/1.3.0"]);
     git(fixture.root, ["commit", "-q", "-m", "Drop the manifest"]);
     await expect(uploadDemos(staged(fixture))).rejects.toThrow(/upload-demos:manifest-missing/);
+  });
+});
+
+describe("safe automation: deterministic gates and automatic PR landing", () => {
+  it("runs one release-safety chain for full gates and the four stamp gates by name, redirecting evidence", async () => {
+    expect(GATE_COMMANDS.full.map((cmd: { name: string }) => cmd.name)).toEqual(["release-safety"]);
+    expect(GATE_COMMANDS.stamp.map((cmd: { name: string }) => cmd.name)).toEqual([
+      "test",
+      "typecheck",
+      "build",
+      "gates",
+    ]);
+    const calls: Array<{ command: string; args: string[]; env: unknown }> = [];
+    const p = createPipeline({
+      root: "/repo",
+      log: () => {},
+      warn: () => {},
+      exec: (command: string, args: string[], options: { env?: unknown }) => {
+        calls.push({ command, args, env: options?.env });
+        return { status: 0, stdout: "", stderr: "" };
+      },
+    });
+    expect(await defaultRunGateChain(p, "full")).toMatchObject({ ok: true });
+    expect(calls[0].command).toBe(process.execPath);
+    expect(calls[0].args).toEqual(["scripts/release-safety.mjs"]);
+    expect(calls[0].env).toMatchObject({
+      UAT_REPORT_DIR: "/repo/docs/release-safety/uat/",
+      LIVE_SMOKE_REPORT: "/repo/docs/release-safety/live-smoke.md",
+    });
+
+    calls.length = 0;
+    const red = createPipeline({
+      root: "/repo",
+      log: () => {},
+      warn: () => {},
+      exec: (command: string, args: string[]) => {
+        calls.push({ command, args, env: undefined });
+        return args[0] === "test"
+          ? { status: 0, stdout: "", stderr: "" }
+          : { status: 1, stdout: "", stderr: "typecheck failed" };
+      },
+    });
+    const failed = await defaultRunGateChain(red, "stamp");
+    expect(failed).toMatchObject({ ok: false, gate: "typecheck", code: 1 });
+    expect(calls.map((call) => `${call.command} ${call.args.join(" ")}`)).toEqual([
+      "npm test",
+      "npm run typecheck",
+    ]);
+  });
+
+  it("blocks cleanly with the gate and exit code when the full chain is red, before any commit", async () => {
+    const fixture = fixtureRepo();
+    const gateCalls = [];
+    const ghCalls = [];
+    const exec = (command, args, options) => {
+      if (command === "gh") {
+        ghCalls.push(args);
+        return { status: 0, stdout: "gh version 2.0.0\n", stderr: "" };
+      }
+      return defaultExec(command, args, options);
+    };
+    const p = pipeline(fixture, {
+      exec,
+      runGates: async (_p, kind) => {
+        gateCalls.push(kind);
+        return { ok: false, gate: "release-safety", code: 7, stage: "uat" };
+      },
+    });
+
+    const outcome = await run(p);
+
+    expect(outcome.failures).toHaveLength(1);
+    expect(outcome.failures[0].failure.reason).toBe("gates:gate");
+    expect(outcome.failures[0].failure.detail).toContain('"release-safety"');
+    expect(outcome.failures[0].failure.detail).toContain("7");
+    expect(outcome.failures[0].failure.detail).toContain('"uat"');
+    expect(gateCalls).toEqual(["full"]);
+    expect(ghCalls.filter((args) => args[0] === "pr")).toEqual([]);
+    expect(git(fixture.root, ["status", "--porcelain"])).toBe("");
+    expect(git(fixture.root, ["log", "-1", "--format=%s"])).toBe("Fixture tree at 1.3.0-dev");
+    expect(git(fixture.root, ["rev-parse", "--abbrev-ref", "HEAD"])).toBe("dev");
+  });
+
+  it("discards the finalize commit and branch when a stamp gate is red, with no PR opened", async () => {
+    const fixture = fixtureRepo();
+    const gateKinds = [];
+    const ghCalls = [];
+    const exec = (command, args, options) => {
+      if (command === "gh") {
+        ghCalls.push(args);
+        return { status: 0, stdout: "gh version 2.0.0\n", stderr: "" };
+      }
+      return defaultExec(command, args, options);
+    };
+    const p = pipeline(fixture, {
+      exec,
+      runGates: async (_p, kind) => {
+        gateKinds.push(kind);
+        return kind === "full" ? { ok: true } : { ok: false, gate: "test", code: 1 };
+      },
+    });
+
+    const outcome = await run(p, { to: "finalize" });
+
+    expect(gateKinds).toEqual(["full", "stamp"]);
+    expect(outcome.failures).toHaveLength(1);
+    expect(outcome.failures[0].failure.reason).toBe("finalize:gate");
+    expect(outcome.failures[0].failure.detail).toContain('"test"');
+    expect(outcome.failures[0].failure.detail).toContain("1");
+    expect(ghCalls.filter((args) => args[0] === "pr")).toEqual([]);
+    expect(git(fixture.root, ["status", "--porcelain"])).toBe("");
+    expect(git(fixture.root, ["rev-parse", "--abbrev-ref", "HEAD"])).toBe("dev");
+    expect(git(fixture.root, ["branch", "--list", "bb/release-finalize-1.3.0"])).toBe("");
+    expect(git(fixture.root, ["log", "-1", "--format=%s"])).toBe("Fixture tree at 1.3.0-dev");
+  });
+
+  it("authorizes the run's tag push only from a green full chain", async () => {
+    const fixture = fixtureRepo();
+    const p = pipeline(fixture, { runGates: async () => ({ ok: true }) });
+    expect(p.yes).toBe(false);
+    await run(p, { to: "gates" });
+    expect(p.state.gatesGreen).toBe(true);
+    expect(p.yes).toBe(true);
+
+    const red = pipeline(fixture, { runGates: async () => ({ ok: false, gate: "gates", code: 1 }) });
+    await run(red, { to: "gates" });
+    expect(red.state.gatesGreen).toBe(false);
+    expect(red.yes).toBe(false);
+  });
+
+  it("blocks before the gates when the marketplace range does not cover the release", async () => {
+    const fixture = fixtureRepo();
+    const gateCalls = [];
+    const p = pipeline(fixture, {
+      fetchUrl: async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ source: { git: { range: "~1.2.0" } } }),
+      }),
+      runGates: async (_p, kind) => {
+        gateCalls.push(kind);
+        return { ok: true };
+      },
+    });
+
+    const outcome = await run(p);
+
+    expect(outcome.failures[0].failure.reason).toBe("marketplace:range-outside-version");
+    expect(outcome.failures[0].failure.detail).toContain("~1.2.0");
+    expect(gateCalls).toEqual([]);
+    expect(git(fixture.root, ["status", "--porcelain"])).toBe("");
+  });
+
+  it("pushes, opens, merges and fast-forwards its own finalize PR after the green chain", async () => {
+    const fixture = fixtureRepo();
+    await finalize(pipeline(fixture));
+    const headBefore = git(fixture.root, ["rev-parse", "HEAD"]);
+    const ghCalls = [];
+    const exec = (command, args, options) => {
+      if (command === "gh") {
+        ghCalls.push(args);
+        if (args[0] === "pr" && args[1] === "list") return { status: 0, stdout: "[]", stderr: "" };
+        if (args[0] === "pr" && args[1] === "create") {
+          return { status: 0, stdout: "https://github.com/fixture/repo/pull/4321\n", stderr: "" };
+        }
+        if (args[0] === "pr" && args[1] === "merge") {
+          const pushed = defaultExec("git", ["push", "-q", "origin", "HEAD:refs/heads/dev"], {
+            cwd: fixture.root,
+          });
+          if (pushed.status !== 0) throw new Error(pushed.stderr);
+          return { status: 0, stdout: "", stderr: "" };
+        }
+        if (args[0] === "pr" && args[1] === "view") {
+          return {
+            status: 0,
+            stdout: JSON.stringify({ state: "MERGED", mergeCommit: { oid: headBefore } }),
+            stderr: "",
+          };
+        }
+        return { status: 0, stdout: "", stderr: "" };
+      }
+      return defaultExec(command, args, options);
+    };
+    const p = pipeline(fixture, { exec });
+
+    const landed = await landPullRequest(p, { step: "finalize" });
+
+    expect(landed.pr).toBe(4321);
+    expect(landed.branch).toBe("bb/release-finalize-1.3.0");
+    expect(ghCalls.map((args) => `${args[0]} ${args[1]}`)).toEqual([
+      "pr list",
+      "pr create",
+      "pr merge",
+      "pr view",
+    ]);
+    expect(ghCalls[2]).toContain("--merge");
+    expect(git(fixture.root, ["rev-parse", "--abbrev-ref", "HEAD"])).toBe("dev");
+    expect(git(fixture.root, ["rev-parse", "HEAD"])).toBe(headBefore);
+    expect(git(fixture.root, ["rev-parse", "origin/dev"])).toBe(headBefore);
+    expect(git(fixture.root, ["branch", "--list", "bb/release-finalize-1.3.0"])).toBe("");
+    expect(git(fixture.root, ["status", "--porcelain"])).toBe("");
+  });
+
+  it("fails red, never waiting, when the PR did not reach the merged state", async () => {
+    const fixture = fixtureRepo();
+    await finalize(pipeline(fixture));
+    const exec = (command, args, options) => {
+      if (command === "gh") {
+        if (args[0] === "pr" && args[1] === "list") return { status: 0, stdout: "[]", stderr: "" };
+        if (args[0] === "pr" && args[1] === "create") {
+          return { status: 0, stdout: "https://github.com/fixture/repo/pull/4322\n", stderr: "" };
+        }
+        if (args[0] === "pr" && args[1] === "view") {
+          return { status: 0, stdout: JSON.stringify({ state: "OPEN" }), stderr: "" };
+        }
+        return { status: 0, stdout: "", stderr: "" };
+      }
+      return defaultExec(command, args, options);
+    };
+    const p = pipeline(fixture, { exec });
+    await expect(landPullRequest(p, { step: "finalize" })).rejects.toThrow(/finalize:pr-not-merged/);
+    expect(git(fixture.root, ["rev-parse", "--abbrev-ref", "HEAD"])).toBe("bb/release-finalize-1.3.0");
   });
 });
 
