@@ -77,3 +77,41 @@ export function stepApplies({
   }
   return whenUnreleased === hasUnreleased;
 }
+
+export type ReleaseShotModalIntent = "whats-new" | "settings" | "appearance";
+
+export interface ReleaseShotModalRoute {
+  /** Toolbar button label that opens a dialog in this build's gift state. */
+  readonly button: string;
+  /** Modal rail tab to select after the dialog opens. */
+  readonly tab: string;
+}
+
+/**
+ * Route a release shot to a modal tab in either gift state. The toolbar's
+ * double-duty button is a quiet gear labelled "Focus Board settings" when
+ * [Unreleased] is empty and a pulsing gift labelled "What's new" when a bullet
+ * exists; the modal's rail reaches every tab from either entry, so choosing
+ * the build's real label plus an explicit tab click never guesses.
+ */
+export function releaseShotModalRoute({
+  hasUnreleased,
+  intent,
+}: {
+  hasUnreleased: boolean;
+  intent: ReleaseShotModalIntent;
+}): ReleaseShotModalRoute {
+  const button = hasUnreleased ? "What's new" : "Focus Board settings";
+  switch (intent) {
+    case "whats-new":
+      return { button, tab: "What's new" };
+    case "settings":
+      return { button, tab: "Behavior" };
+    case "appearance":
+      return { button, tab: "Appearance" };
+    default:
+      throw new Error(
+        `unknown release-shot modal intent: ${JSON.stringify(intent)}`,
+      );
+  }
+}

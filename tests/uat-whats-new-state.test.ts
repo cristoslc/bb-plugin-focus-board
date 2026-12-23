@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import {
   parseUnreleasedFixtureDefault,
+  releaseShotModalRoute,
   stepApplies,
   unreleasedPresence,
 } from "../scripts/uat/whats-new-state.ts";
@@ -78,6 +79,47 @@ describe("stepApplies", () => {
     expect(() =>
       stepApplies({ whenUnreleased: "true", hasUnreleased: true, id: "suite/step" }),
     ).toThrow(/when_unreleased must be a boolean/);
+  });
+});
+
+describe("releaseShotModalRoute", () => {
+  it("clicks the quiet settings gear then picks the tab when [Unreleased] is empty", () => {
+    expect(releaseShotModalRoute({ hasUnreleased: false, intent: "whats-new" })).toEqual({
+      button: "Focus Board settings",
+      tab: "What's new",
+    });
+    expect(releaseShotModalRoute({ hasUnreleased: false, intent: "settings" })).toEqual({
+      button: "Focus Board settings",
+      tab: "Behavior",
+    });
+    expect(releaseShotModalRoute({ hasUnreleased: false, intent: "appearance" })).toEqual({
+      button: "Focus Board settings",
+      tab: "Appearance",
+    });
+  });
+
+  it("clicks the pulsing gift then picks the tab when a bullet exists", () => {
+    expect(releaseShotModalRoute({ hasUnreleased: true, intent: "whats-new" })).toEqual({
+      button: "What's new",
+      tab: "What's new",
+    });
+    expect(releaseShotModalRoute({ hasUnreleased: true, intent: "settings" })).toEqual({
+      button: "What's new",
+      tab: "Behavior",
+    });
+    expect(releaseShotModalRoute({ hasUnreleased: true, intent: "appearance" })).toEqual({
+      button: "What's new",
+      tab: "Appearance",
+    });
+  });
+
+  it("fails loud on an unknown intent instead of guessing a toolbar button", () => {
+    expect(() =>
+      releaseShotModalRoute({
+        hasUnreleased: false,
+        intent: "nope" as "settings",
+      }),
+    ).toThrow(/unknown release-shot modal intent/);
   });
 });
 
