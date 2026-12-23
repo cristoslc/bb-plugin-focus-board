@@ -13,21 +13,30 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   DEFAULT_SWEEP_AUTOMATION,
   UPDATE_GATE_CHAIN,
+  UPDATE_PROMOTION_SLOS,
+  baselineBlockerId,
   classifyPr,
   classifyUpdate,
+  clearBaselineBlocker,
+  collectSloItems,
   createSweep,
   defaultExec,
+  defaultSloStateFile,
   describeContinuation,
   evaluateGateResults,
+  evaluateSloItems,
   extractAudit,
   extractPins,
+  formatDuration,
   parseSemver,
   parseSpec,
   parseTechDebtDocs,
   planUpdateGates,
+  recordBaselineBlocker,
   retryContinuation,
   run,
   satisfies,
+  sloForClass,
   survey,
 } from "../scripts/update-sweep.mjs";
 
@@ -169,6 +178,12 @@ function fixtureRepo(files: Record<string, string> = {}) {
 
 type ExecCall = { command: string; args: string[] };
 
+function tempStateFile(): string {
+  const dir = mkdtempSync(join(tmpdir(), "update-sweep-state-"));
+  created.push(dir);
+  return join(dir, "slo.json");
+}
+
 function sweepFor(
   root: string,
   {
@@ -177,7 +192,17 @@ function sweepFor(
     prs = DEFAULT_PRS,
     view = { "@get-bb/plugin-sdk": "0.6.329" },
     dryRun = true,
-  }: { audit?: unknown; outdated?: unknown; prs?: unknown; view?: Record<string, string>; dryRun?: boolean } = {},
+    now = new Date(2026, 11, 20),
+    stateFile = tempStateFile(),
+  }: {
+    audit?: unknown;
+    outdated?: unknown;
+    prs?: unknown;
+    view?: Record<string, string>;
+    dryRun?: boolean;
+    now?: Date;
+    stateFile?: string;
+  } = {},
 ) {
   const calls: ExecCall[] = [];
   const transcript: string[] = [];
@@ -202,13 +227,14 @@ function sweepFor(
   const p = createSweep({
     root,
     dryRun,
-    now: () => new Date(2026, 11, 20),
+    now: () => new Date(now),
+    stateFile,
     log: (line: string) => transcript.push(line),
     out: (line: string) => outs.push(line),
     warn: (line: string) => transcript.push(line),
     exec,
   });
-  return { p, calls, transcript, outs };
+  return { p, calls, transcript, outs, stateFile };
 }
 
 function snapshotFiles(root: string): Record<string, string> {
@@ -409,6 +435,240 @@ describe("deterministic gate chain", () => {
   });
 });
 
+describe("update-promotion SLOs and durable staleness", () => {
+  const item = {
+    id: "update:@hugeicons/core-free-icons:4.5.0:4.5.1",
+    class: "range-safe-production",
+    label: "@hugeicons/core-free-icons 4.5.0 -> 4.5.1",
+    current: "4.5.0",
+    target: "4.5.1",
+    detail: "production dependency",
+  };
+
+  it("defines explicit SLOs for every promotion class and a durable state path independent of worktrees", () => {
+    expect(UPDATE_PROMOTION_SLOS.map((entry: { class: string }) => entry.class)).toEqual([
+      "security-advisory",
+      "dependabot-pr",
+      "range-safe-production",
+      "range-safe-development",
+      "breaking-migration",
+      "pin-or-doc-drift",
+      "baseline-gate-blocker",
+    ]);
+    for (const entry of UPDATE_PROMOTION_SLOS as { sloHours: number; label: string; action: string }[]) {
+      expect(entry.sloHours).toBeGreaterThan(0);
+      expect(entry.label.length).toBeGreaterThan(0);
+      expect(entry.action.length).toBeGreaterThan(0);
+    }
+    expect(sloForClass("range-safe-production").sloHours).toBe(72);
+    expect(sloForClass("baseline-gate-blocker").sloHours).toBe(24);
+    expect(() => sloForClass("bogus-class")).toThrow(/slo:unknown-class/);
+    expect(defaultSloStateFile({}, "/home/tester")).toBe(
+      "/home/tester/.local/state/focus-board/update-sweep-slo.json",
+    );
+    expect(defaultSloStateFile({ UPDATE_SWEEP_STATE_FILE: "/tmp/custom-slo.json" }, "/home/tester")).toBe(
+      "/tmp/custom-slo.json",
+    );
+  });
+
+  it("collects every survey item class, including the seeded hugeicons live case", () => {
+    const items = collectSloItems({
+      audit: extractAudit(DEFAULT_AUDIT),
+      updates: [
+        {
+          name: "@hugeicons/core-free-icons",
+          group: "production",
+          current: "4.5.0",
+          wanted: "4.5.1",
+          latest: "4.5.1",
+          range: "^4.5.0",
+          kind: "range-safe",
+          rangeSafe: true,
+          rangeSafeTarget: "4.5.1",
+          breakingTarget: null,
+        },
+        {
+          name: "vitest",
+          group: "development",
+          current: "5.0.0",
+          wanted: "5.1.0",
+          latest: "5.1.0",
+          range: "^5.0.0",
+          kind: "range-safe",
+          rangeSafe: true,
+          rangeSafeTarget: "5.1.0",
+          breakingTarget: null,
+        },
+        {
+          name: "hono",
+          group: "production",
+          current: "4.0.0",
+          wanted: "4.1.0",
+          latest: "5.0.0",
+          range: "^4.0.0",
+          kind: "breaking",
+          rangeSafe: true,
+          rangeSafeTarget: "4.1.0",
+          breakingTarget: "5.0.0",
+        },
+        {
+          name: "@get-bb/plugin-sdk",
+          group: "development",
+          current: "0.6.19",
+          wanted: "0.6.19",
+          latest: "0.6.329",
+          range: "^0.6.19",
+          kind: "pinned",
+          pinnedBy: "docs/tech-debt/sdk-thread-header-action-retirement.md",
+          rangeSafe: false,
+          rangeSafeTarget: null,
+          breakingTarget: null,
+        },
+      ],
+      dependabotPrs: [
+        {
+          number: 570,
+          title: "Bump vite from 8.3.5 to 8.4.4",
+          action: "verify-gates-and-merge",
+          reason: "current and mergeable",
+          headRefName: "dependabot/npm_and_yarn/vite",
+        },
+      ],
+      pinDrifts: [
+        { kind: "allowScripts-drift", name: "better-sqlite3", detail: "approval differs from lockfile" },
+      ],
+      staleDocClaims: [
+        {
+          doc: "docs/tech-debt/sdk.md",
+          name: "@get-bb/plugin-sdk",
+          claimedVersion: "0.6.237",
+          latestVersion: "0.6.329",
+        },
+      ],
+    });
+    const classes = new Set(items.map((entry: { class: string }) => entry.class));
+    expect([...classes].sort()).toEqual([
+      "breaking-migration",
+      "dependabot-pr",
+      "pin-or-doc-drift",
+      "range-safe-development",
+      "range-safe-production",
+      "security-advisory",
+    ]);
+    expect(items.find((entry: { id: string }) => entry.id === item.id)).toMatchObject({
+      class: "range-safe-production",
+      current: "4.5.0",
+      target: "4.5.1",
+    });
+    expect(
+      items.filter((entry: { class: string }) => entry.class === "pin-or-doc-drift"),
+    ).toHaveLength(2);
+    expect(
+      items.filter((entry: { class: string }) => entry.class === "breaking-migration"),
+    ).toHaveLength(2);
+  });
+
+  it("applies the SLO boundary strictly after the deadline and formats overdue duration", () => {
+    const firstSeen = "2026-12-22T05:30:00.000Z";
+    const exactDeadline = new Date("2026-12-25T05:30:00.000Z");
+    const exact = evaluateSloItems({
+      items: [item],
+      priorItems: { [item.id]: { ...item, firstSeen, lastSeen: firstSeen } },
+      now: exactDeadline,
+    });
+    expect(exact.entries[0]).toMatchObject({
+      firstSeen,
+      lastSeen: exactDeadline.toISOString(),
+      sloHours: 72,
+      overdue: false,
+      overdueMs: 0,
+      overdueBy: "0m",
+    });
+    expect(exact.overdue).toEqual([]);
+    const past = evaluateSloItems({
+      items: [item],
+      priorItems: { [item.id]: { ...item, firstSeen, lastSeen: firstSeen } },
+      now: new Date(exactDeadline.getTime() + 1),
+    });
+    expect(past.entries[0]).toMatchObject({ overdue: true, overdueMs: 1, overdueBy: "<1m" });
+    const hourPast = evaluateSloItems({
+      items: [item],
+      priorItems: { [item.id]: { ...item, firstSeen, lastSeen: firstSeen } },
+      now: new Date(exactDeadline.getTime() + 60 * 60 * 1000),
+    });
+    expect(hourPast.entries[0]).toMatchObject({ overdue: true, overdueBy: "1h" });
+    expect(hourPast.overdue.map((entry: { id: string }) => entry.id)).toEqual([item.id]);
+    expect(formatDuration(26 * 60 * 60 * 1000)).toBe("1d 2h");
+    expect(formatDuration(0)).toBe("0m");
+  });
+
+  it("keeps firstSeen across runs so re-reporting an item never resets its clock", () => {
+    const day1 = new Date("2026-12-22T05:30:00.000Z");
+    const day2 = new Date("2026-12-23T05:30:00.000Z");
+    const run1 = evaluateSloItems({ items: [item], now: day1 });
+    expect(run1.stateItems[item.id].firstSeen).toBe(day1.toISOString());
+    const run2 = evaluateSloItems({
+      items: [{ ...item, label: "renamed on day two" }],
+      priorItems: run1.stateItems,
+      now: day2,
+    });
+    expect(run2.entries[0]).toMatchObject({
+      firstSeen: day1.toISOString(),
+      lastSeen: day2.toISOString(),
+      ageMs: 24 * 60 * 60 * 1000,
+    });
+    expect(run2.stateItems[item.id].firstSeen).toBe(day1.toISOString());
+  });
+
+  it("records and clears baseline-gate blockers as active SLO items with a persisted firstSeen", () => {
+    const first = new Date("2026-12-22T05:30:00.000Z");
+    const second = new Date("2026-12-23T05:30:00.000Z");
+    const id = baselineBlockerId({
+      gate: "release-safety:uat",
+      item: item.id,
+    });
+    let state = recordBaselineBlocker(
+      { version: 1, items: {} },
+      {
+        gate: "release-safety:uat",
+        item: item.id,
+        detail: "whats-new UAT exit 1 on pristine origin/dev",
+      },
+      first,
+    );
+    expect(state.items[id]).toMatchObject({
+      class: "baseline-gate-blocker",
+      current: "release-safety:uat",
+      firstSeen: first.toISOString(),
+    });
+    state = recordBaselineBlocker(
+      state,
+      { gate: "release-safety:uat", item: item.id, detail: "still red" },
+      second,
+    );
+    expect(state.items[id]).toMatchObject({
+      firstSeen: first.toISOString(),
+      lastSeen: second.toISOString(),
+    });
+    const evaluated = evaluateSloItems({
+      items: Object.values(state.items),
+      priorItems: state.items,
+      now: new Date("2026-12-23T06:30:00.000Z"),
+    });
+    expect(evaluated.entries[0]).toMatchObject({
+      class: "baseline-gate-blocker",
+      sloHours: 24,
+      overdue: true,
+      overdueBy: "1h",
+    });
+    state = clearBaselineBlocker(state, { gate: "release-safety:uat", item: item.id }, second);
+    expect(state.items[id]).toBeUndefined();
+    expect(() =>
+      clearBaselineBlocker(state, { gate: "release-safety:uat", item: item.id }, second),
+    ).toThrow(/blocker:not-found/);
+  });
+});
+
 describe("pull-request classification", () => {
   it("marks only Dependabot PRs as candidates and leaves release and foreign PRs untouched", () => {
     expect(classifyPr(DEFAULT_PRS[0])).toMatchObject({ kind: "dependabot", action: "verify-gates-and-merge" });
@@ -435,7 +695,7 @@ describe("the sweep against a fixture repo", () => {
   it("leaves the repo byte-identical under --dry-run and prints the plan", async () => {
     const root = fixtureRepo();
     const before = snapshotFiles(root);
-    const { p, calls, transcript, outs } = sweepFor(root, { dryRun: true });
+    const { p, calls, transcript, outs, stateFile } = sweepFor(root, { dryRun: true });
 
     const outcome = await run(p, { reportPath: "docs/maintenance/report.md" });
 
@@ -458,9 +718,10 @@ describe("the sweep against a fixture repo", () => {
     expect(text).toContain("`npm run release-safety`");
     expect(text).toContain("Automated retry ownership");
     expect(text).toContain("focus-board update sweep (auto_5obfbtii6ps)");
-    expect(text).toContain("No update is parked on the operator or on a future changelog bullet");
+    expect(text).toContain("First-seen clocks live in the durable SLO state file outside the checkout");
 
     expect(existsSync(join(root, "docs", "maintenance", "report.md"))).toBe(false);
+    expect(existsSync(stateFile)).toBe(false);
     expect(git(root, ["status", "--porcelain"])).toBe("");
     expect(snapshotFiles(root)).toEqual(before);
     for (const call of calls) {
@@ -555,6 +816,145 @@ describe("the sweep against a fixture repo", () => {
     expect(transcript.join("\n")).toContain("preflight: ready to sweep");
     expect(() => JSON.parse(outs.join("\n"))).not.toThrow();
     expect(JSON.parse(outs.join("\n")).audit.total).toBe(2);
+  });
+
+  it("prints the update-promotion SLO table and SLO status in the report", async () => {
+    const root = fixtureRepo();
+    const { p, transcript, outs } = sweepFor(root, { dryRun: true });
+
+    const outcome = await run(p);
+    const text = [...transcript, ...outs].join("\n");
+
+    expect(outcome.failures).toEqual([]);
+    expect(outcome.survey.slo.table.map((entry: { class: string }) => entry.class)).toEqual(
+      UPDATE_PROMOTION_SLOS.map((entry: { class: string }) => entry.class),
+    );
+    expect(text).toContain("## Update-promotion SLOs");
+    expect(text).toContain("Security advisories");
+    expect(text).toContain("Range-safe production dependencies");
+    expect(text).toContain("Baseline-gate blockers");
+    expect(text).toContain("## SLO status");
+    expect(text).toContain("update:zod:4.0.0:4.2.0");
+    expect(text).toContain("first seen");
+    expect(text).toContain("within SLO");
+  });
+
+  it("does not print the quiet no-op while an overdue item exists and reports how long it is overdue", async () => {
+    const root = fixtureRepo({
+      "docs/tech-debt/sdk-thread-header-action-retirement.md": "# Tech debt\n\nAll clean.\n",
+    });
+    const stateFile = tempStateFile();
+    const blocked = recordBaselineBlocker(
+      { version: 1, items: {} },
+      {
+        gate: "release-safety:uat",
+        item: "update:@hugeicons/core-free-icons:4.5.0:4.5.1",
+        detail: "whats-new UAT exit 1 on pristine origin/dev",
+      },
+      new Date("2026-12-18T00:00:00.000Z"),
+    );
+    writeFileSync(stateFile, `${JSON.stringify(blocked, null, 2)}\n`);
+    const { p, transcript, outs } = sweepFor(root, {
+      audit: { metadata: { vulnerabilities: { total: 0 } }, vulnerabilities: {} },
+      outdated: {},
+      prs: [],
+      dryRun: false,
+      now: new Date("2026-12-19T02:00:00.000Z"),
+      stateFile,
+    });
+
+    const outcome = await run(p, { reportPath: "docs/maintenance/report.md" });
+    const text = [...transcript, ...outs].join("\n");
+
+    expect(outcome.failures).toEqual([]);
+    expect(outcome.noop).toBe(false);
+    expect(outcome.survey.overdue).toHaveLength(1);
+    expect(text).not.toContain("nothing to do");
+    expect(text).toContain("## Overdue items — retry or repair now");
+    expect(text).toContain("baseline-gate-blocker");
+    expect(text).toContain("overdue by 2h");
+    expect(text).toContain("focus-board update sweep (auto_5obfbtii6ps)");
+    expect(readFileSync(join(root, "docs", "maintenance", "report.md"), "utf8")).toContain(
+      "overdue by 2h",
+    );
+  });
+
+  it("persists firstSeen in the durable state file across runs and never resets it", async () => {
+    const root = fixtureRepo();
+    const stateFile = tempStateFile();
+    const day1 = sweepFor(root, {
+      dryRun: false,
+      now: new Date("2026-12-18T10:00:00.000Z"),
+      stateFile,
+    });
+    await survey(day1.p);
+    const file1 = JSON.parse(readFileSync(stateFile, "utf8"));
+    const zodId = "update:zod:4.0.0:4.2.0";
+    expect(file1.items[zodId].firstSeen).toBe("2026-12-18T10:00:00.000Z");
+
+    const day2 = sweepFor(root, {
+      dryRun: false,
+      now: new Date("2026-12-19T10:00:00.000Z"),
+      stateFile,
+    });
+    const outcome = await survey(day2.p);
+    const file2 = JSON.parse(readFileSync(stateFile, "utf8"));
+    expect(file2.items[zodId]).toMatchObject({
+      firstSeen: "2026-12-18T10:00:00.000Z",
+      lastSeen: "2026-12-19T10:00:00.000Z",
+    });
+    expect(
+      outcome.survey.slo.items.find((entry: { id: string }) => entry.id === zodId),
+    ).toMatchObject({
+      firstSeen: "2026-12-18T10:00:00.000Z",
+      ageMs: 24 * 60 * 60 * 1000,
+      overdue: false,
+    });
+    expect(outcome.survey.slo.stateFile).toBe(stateFile);
+  });
+
+  it("keeps the SLO fields on the --json survey payload and suppresses no-op while overdue", async () => {
+    const root = fixtureRepo({
+      "docs/tech-debt/sdk-thread-header-action-retirement.md": "# Tech debt\n\nAll clean.\n",
+    });
+    const stateFile = tempStateFile();
+    const blocked = recordBaselineBlocker(
+      { version: 1, items: {} },
+      {
+        gate: "release-safety:uat",
+        item: "update:@hugeicons/core-free-icons:4.5.0:4.5.1",
+      },
+      new Date("2026-12-18T00:00:00.000Z"),
+    );
+    writeFileSync(stateFile, `${JSON.stringify(blocked, null, 2)}\n`);
+    const { p, outs } = sweepFor(root, {
+      audit: { metadata: { vulnerabilities: { total: 0 } }, vulnerabilities: {} },
+      outdated: {},
+      prs: [],
+      dryRun: true,
+      now: new Date("2026-12-19T02:00:00.000Z"),
+      stateFile,
+    });
+
+    const outcome = await run(p, { json: true });
+    const parsed = JSON.parse(outs.join("\n"));
+
+    expect(outcome.noop).toBe(false);
+    expect(parsed.slo.table).toHaveLength(UPDATE_PROMOTION_SLOS.length);
+    expect(parsed.slo.overdue[0]).toMatchObject({
+      class: "baseline-gate-blocker",
+      overdue: true,
+      overdueBy: "2h",
+    });
+  });
+
+  it("fails loud on malformed SLO state instead of resetting clocks", async () => {
+    const root = fixtureRepo();
+    const stateFile = tempStateFile();
+    writeFileSync(stateFile, "{ not json\n");
+    const { p } = sweepFor(root, { dryRun: false, stateFile });
+
+    await expect(survey(p)).rejects.toThrow(/slo:invalid-state/);
   });
 
   it("ends a no-op run with one short line and writes nothing", async () => {
