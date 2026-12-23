@@ -44,7 +44,7 @@ non-blocking report, never a safety gate. The text a nightly run follows is
 
 ## Update sweep
 
-**The mechanical update-sweep survey is `node scripts/update-sweep.mjs run --dry-run`.** It owns preflight, the audit/outdated/pin/PR survey, update classification, the required deterministic gate chain, and the report; the agent keeps the wave decisions and runs the gates and merges, with a green deterministic chain as the complete authority and a red gate blocking that update cleanly (never an operator escalation; operator ruling 2026-12-22). The text a scheduled sweep run follows is `docs/maintenance/update-sweep-commission.md`.
+**The mechanical update-sweep survey is `node scripts/update-sweep.mjs run --dry-run`.** It owns preflight, the audit/outdated/pin/PR survey, update classification, the required deterministic gate chain, automated retry ownership (`retryContinuation`), and the report; the agent keeps the wave decisions and runs the gates and merges, with a green deterministic chain as the complete authority and a red gate blocking that update cleanly (never an operator escalation; operator ruling 2026-12-22). A baseline gate red on pristine `origin/dev` is repaired in the same run when the fix fits, or recorded as a continuation owned by the scheduled `focus-board update sweep` automation (`auto_5obfbtii6ps`, next cron run) so it retries without anyone waking up; no blocked update waits on the operator or a future changelog bullet. The text a scheduled sweep run follows is `docs/maintenance/update-sweep-commission.md`.
 
 Landing work on `dev`: **every thread rebases its worktree onto `dev`, then
 ships through a pull request on the remote — no thread merges into `dev`

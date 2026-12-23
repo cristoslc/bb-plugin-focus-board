@@ -11,11 +11,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  DEFAULT_SWEEP_AUTOMATION,
   UPDATE_GATE_CHAIN,
   classifyPr,
   classifyUpdate,
   createSweep,
   defaultExec,
+  describeContinuation,
   evaluateGateResults,
   extractAudit,
   extractPins,
@@ -23,6 +25,7 @@ import {
   parseSpec,
   parseTechDebtDocs,
   planUpdateGates,
+  retryContinuation,
   run,
   satisfies,
   survey,
@@ -354,6 +357,34 @@ describe("deterministic gate chain", () => {
     });
   });
 
+  it("records every blocked update with the scheduled automation owner and next retry, never operator action", () => {
+    const continuation = retryContinuation({
+      name: "@hugeicons/core-free-icons",
+      current: "4.5.0",
+      target: "4.5.1",
+      gate: "release-safety:uat",
+      exitCode: 1,
+    });
+    expect(continuation).toEqual({
+      package: "@hugeicons/core-free-icons",
+      current: "4.5.0",
+      target: "4.5.1",
+      gate: "release-safety:uat",
+      exitCode: 1,
+      automationOwner: DEFAULT_SWEEP_AUTOMATION.name,
+      automationId: DEFAULT_SWEEP_AUTOMATION.id,
+      retry: "next scheduled run (cron 30 5 * * * America/New_York)",
+      requiresOperator: false,
+    });
+    const line = describeContinuation(continuation);
+    expect(line).toContain("Automation owner: focus-board update sweep (auto_5obfbtii6ps)");
+    expect(line).toContain("Retry: next scheduled run (cron 30 5 * * * America/New_York)");
+    expect(line).toContain("operator action: none");
+    expect(() =>
+      retryContinuation({ name: "@hugeicons/core-free-icons", current: "4.5.0", target: "4.5.1", gate: "gates", exitCode: undefined }),
+    ).toThrow(/continuation:incomplete/);
+  });
+
   it("merges only on an all-green chain and blocks red gates by name, never escalating", () => {
     expect(
       evaluateGateResults([
@@ -425,6 +456,9 @@ describe("the sweep against a fixture repo", () => {
     expect(text).toContain("preflight: ready to sweep");
     expect(text).toContain("Safe automation — deterministic gates before any merge");
     expect(text).toContain("`npm run release-safety`");
+    expect(text).toContain("Automated retry ownership");
+    expect(text).toContain("focus-board update sweep (auto_5obfbtii6ps)");
+    expect(text).toContain("No update is parked on the operator or on a future changelog bullet");
 
     expect(existsSync(join(root, "docs", "maintenance", "report.md"))).toBe(false);
     expect(git(root, ["status", "--porcelain"])).toBe("");

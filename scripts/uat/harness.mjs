@@ -22,14 +22,14 @@ const HARNESS_TOKEN_ENV = "FOCUS_BOARD_HARNESS_TOKEN";
  * session) photograph whichever server got to the port first. Instead of
  * accepting a foreign server, the run fails loudly and captures nothing.
  */
-export async function startHarness(port) {
+export async function startHarness(port, { env = {} } = {}) {
   const token = randomUUID();
   const child = spawn(
     "npx",
     ["vite", "--config", HARNESS_CONFIG, "--port", String(port), "--strictPort"],
     {
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, [HARNESS_TOKEN_ENV]: token },
+      env: { ...process.env, ...env, [HARNESS_TOKEN_ENV]: token },
     },
   );
   let viteErrors = "";

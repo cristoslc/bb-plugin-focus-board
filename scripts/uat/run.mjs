@@ -15,6 +15,7 @@
  * One-time browser setup: the runner uses the system Chrome, so nothing is
  * downloaded. Set CHROME_PATH if Chrome is not in the default place.
  */
+import { readFileSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -29,6 +30,13 @@ import {
   partitionSuites,
   withLoadQuery,
 } from "./load-conditions.mjs";
+import {
+  UNRELEASED_FIXTURE_ENV,
+  UNRELEASED_FIXTURE_VALUE,
+  parseUnreleasedFixtureDefault,
+  stepApplies,
+  unreleasedPresence,
+} from "./whats-new-state.ts";
 import { notifyGateFailure } from "../release-notify.mjs";
 
 const CHROME =
@@ -4482,7 +4490,14 @@ async function runSuite(file, { port, browser, cell = null }) {
   // throw here, before the browser is launched, so a typo cannot silently
   // disable the throttle a perf suite depends on.
   const load = parseLoadConditions(suite.defaults ?? {});
-  const { child, base } = await startHarness(port);
+  const unreleasedFixture = parseUnreleasedFixtureDefault(suite.defaults ?? {});
+  const unreleased = unreleasedPresence({
+    markdown: readFileSync(fileURLToPath(new URL("../../CHANGELOG.md", import.meta.url)), "utf8"),
+    fixture: unreleasedFixture,
+  });
+  const { child, base } = await startHarness(port, {
+    env: unreleasedFixture ? { [UNRELEASED_FIXTURE_ENV]: UNRELEASED_FIXTURE_VALUE } : {},
+  });
   // A two-window suite (`defaults: { windows: 2 }`) opens a SECOND live
   // document over the same mocked host, which is the only way a cross-window
   // write can be asserted: the harness's host row is a real shared store
@@ -4595,6 +4610,34 @@ async function runSuite(file, { port, browser, cell = null }) {
         page = peerPage;
       } else {
         page = mainPage;
+      }
+      if (
+        !stepApplies({
+          whenUnreleased: step.when_unreleased,
+          hasUnreleased: unreleased.hasUnreleased,
+          id: `${suiteName}/${step.id}`,
+        })
+      ) {
+        const condition = step.when_unreleased ? "present" : "empty";
+        const detail =
+          unreleased.source === "fixture"
+            ? "harness fixture carries one unreleased bullet"
+            : `this build has ${unreleased.bulletCount} unreleased bullet(s)`;
+        report.steps.push({
+          id: step.id,
+          title: step.title,
+          ok: true,
+          skipped: true,
+          results: [
+            {
+              name: `skipped: step applies only when [Unreleased] is ${condition}`,
+              ok: true,
+              detail,
+            },
+          ],
+        });
+        console.log(`  skip  ${step.id} (when_unreleased: ${step.when_unreleased}; ${detail})`);
+        continue;
       }
       if (step.goto !== undefined) {
         // The theme rides BOTH switches (production parity): the `dark` class
@@ -5178,7 +5221,8 @@ for (const report of reports) {
   suiteLines.push("| Step | Result | Detail |", "| --- | --- | --- |");
   for (const step of report.steps) {
     const detail = step.results.map((r) => `${r.ok ? "✓" : "×"} ${r.name}${r.ok || !r.detail ? "" : ` (${r.detail})`}`).join("; ");
-    suiteLines.push(`| ${step.title} | ${step.ok ? "pass" : "FAIL"} | ${detail} |`);
+    const result = step.skipped ? "skip" : step.ok ? "pass" : "FAIL";
+    suiteLines.push(`| ${step.title} | ${result} | ${detail} |`);
   }
   if (report.fuzzTrail !== undefined) {
     suiteLines.push("", "Fuzz gesture trail (last 30 before the break):", "");
