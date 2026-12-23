@@ -19,7 +19,12 @@ release safe.
 - **A red gate blocks the release cleanly.** It names the gate and exit code,
   records the failure (`release-pipeline:<step>:gate` or the failing stage and
   reason), leaves the tree clean, and stops. It is never a question for the
-  operator and never an escalation.
+  operator and never an escalation. A blocked release and every non-blocking
+  follow-up name their automation owner and retry trigger: `Automation owner:
+  focus-board nightly release (auto_6bxg7_2auq8)`, `Retry: next scheduled run
+  (cron 30 3 * * * America/New_York)`, `operator action: none`. The next
+  scheduled nightly run picks it up automatically; nothing waits for the
+  operator or for a future changelog bullet.
 - **Deterministic safety gates** (all automated, all hard fails): `npm test`,
   `npm run typecheck`, `npm run build`, `npm run gates` (audit of both trees
   plus shipped-code sink scans), every UAT suite in `tests/manual` via

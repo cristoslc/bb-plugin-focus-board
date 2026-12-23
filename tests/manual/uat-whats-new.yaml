@@ -7,12 +7,14 @@
 # feed seen, which flips the icon live — no reload needed.
 #
 # The upgrade state is seeded, not inferred: `?lastSeenVersion=0.4.4` makes a
-# stable running build pulse its version delta, and a prerelease build pulses
-# whenever its [Unreleased] group stands (the version seed is ignored there —
-# one caveat: a prerelease build carrying an empty [Unreleased] group stays
-# quiet, so this step's honest return is either pulse or "nothing new in
-# this tree", and it fails if the tree should have been pulsing). The
-# companion `?lastSeenUnreleased=` seed covers the prerelease fingerprint.
+# stable running build pulse its version delta. A prerelease build pulses
+# whenever its [Unreleased] group carries a bullet and stays quiet when the
+# group is empty (lib/whats-new.ts's documented EMPTY_UNRELEASED_FINGERPRINT
+# rule). The WAT runner reads CHANGELOG.md to pick the branch: `when_unreleased:
+# true` steps require the pulsing gift and deep-link, `when_unreleased: false`
+# steps require the quiet gear and still reach the feed through its What's new
+# tab. The companion `uat-whats-new-unreleased.yaml` suite forces the pulsing
+# branch with a one-bullet harness fixture on every tree.
 # Hardcoding the running version anywhere rots on every release bump; the
 # assertions below only name stable UI copy.
 #
@@ -28,17 +30,41 @@ defaults:
 steps:
   - id: upgrade-pulses-the-gift
     title: An update since the stored version shows the gift, pulsing
+    when_unreleased: true
     goto: "?groupBy=status&lastSeenVersion=0.4.4&lastSeenUnreleased=zz"
     assert:
       - whats_new: { icon: true, unseen: true }
 
+  - id: empty-unreleased-keeps-gift-quiet
+    title: An empty [Unreleased] group keeps the gift quiet, not pulsing
+    when_unreleased: false
+    goto: "?groupBy=status&lastSeenVersion=0.4.4&lastSeenUnreleased=zz"
+    assert:
+      - whats_new: { icon: true, unseen: false }
+
   - id: gift-click-deep-links-to-whats-new
     title: The pulse click opens the modal straight on What's new
+    when_unreleased: true
     click_aria: { label: "What's new" }
     assert:
       # Opening the feed marks it seen in the same click, so the costume is
-      # already quiet here — step 3 only confirms the gear label that design
-      # produces.
+      # already quiet here — the next step only confirms the gear label that
+      # design produces.
+      - whats_new: { icon: true, unseen: false, modal: true, tab: "What's new" }
+      - text_visible: "Recent changes since you last looked."
+
+  - id: quiet-gear-opens-behavior
+    title: The quiet gear opens the settings modal on Behavior
+    when_unreleased: false
+    click_aria: { label: "Focus Board settings" }
+    assert:
+      - whats_new: { icon: true, unseen: false, modal: true, tab: "Behavior" }
+
+  - id: quiet-rail-tab-reaches-whats-new
+    title: The quiet path still reaches the What's-new feed from the rail
+    when_unreleased: false
+    click_aria: { label: "What's new" }
+    assert:
       - whats_new: { icon: true, unseen: false, modal: true, tab: "What's new" }
       - text_visible: "Recent changes since you last looked."
 

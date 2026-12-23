@@ -11,6 +11,11 @@ const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 // be mistaken for this run's harness, whatever tree it serves.
 const IDENTITY_PATH = "/__focus-board-harness/identity";
 const harnessToken = process.env.FOCUS_BOARD_HARNESS_TOKEN ?? null;
+// A UAT suite can opt into the one-bullet [Unreleased] fixture so the gift
+// pulse/deep-link transition branch stays covered even on an empty post-re-arm
+// tree. Release shots and other suites read the real generated module.
+const unreleasedFixture =
+  process.env.FOCUS_BOARD_UAT_UNRELEASED_FIXTURE === "bullet";
 
 const harnessIdentity = (): Plugin => ({
   name: "focus-board-harness-identity",
@@ -33,6 +38,14 @@ export default defineConfig({
         find: /^@get-bb\/plugin-sdk\/app$/,
         replacement: fileURLToPath(new URL("./mock-sdk.tsx", import.meta.url)),
       },
+      ...(unreleasedFixture
+        ? [
+            {
+              find: /^\.\/unreleased-changelog\.generated$/,
+              replacement: fileURLToPath(new URL("./unreleased-fixture.ts", import.meta.url)),
+            },
+          ]
+        : []),
       { find: "@", replacement: repoRoot },
     ],
   },

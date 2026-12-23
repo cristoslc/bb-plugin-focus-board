@@ -1,0 +1,46 @@
+# Operator-assisted E2E: the What's-new gift transition when a bullet exists.
+#
+# The main `uat-whats-new.yaml` suite follows the real CHANGELOG [Unreleased]
+# group, so on a post-re-arm dev tree it exercises the quiet-gift branch. This
+# suite opts into the harness's one-bullet [Unreleased] fixture
+# (`defaults.unreleasedFixture: true`), so the pulsing-gift branch and its
+# deep-link to the What's-new tab stay covered on every tree, including one
+# with an empty [Unreleased] group. The app code is the real app; only the
+# generated [Unreleased] module is replaced by the harness fixture.
+#
+# Run: npm run uat -- tests/manual/uat-whats-new-unreleased.yaml
+suite: whats-new-unreleased
+harness:
+  config: scripts/screenshot/vite.config.ts
+  port: 5175
+defaults:
+  groupBy: status
+  theme: dark
+  unreleasedFixture: true
+
+steps:
+  - id: fixture-bullet-pulses-the-gift
+    title: A bullet in [Unreleased] makes the gift pulse
+    goto: "?groupBy=status&lastSeenVersion=0.4.4&lastSeenUnreleased=zz"
+    assert:
+      - whats_new: { icon: true, unseen: true }
+
+  - id: gift-click-opens-fixture-feed
+    title: The pulse click deep-links to What's new and shows the unreleased bullet
+    click_aria: { label: "What's new" }
+    assert:
+      - whats_new: { icon: true, unseen: false, modal: true, tab: "What's new" }
+      - text_visible: "Fixture unreleased bullet."
+      - text_visible: "Recent changes since you last looked."
+
+  - id: opening-fixture-feed-marks-seen
+    title: Opening the feed clears the pulse and keeps the gear
+    press_escape: true
+    assert:
+      - whats_new: { icon: true, unseen: false, modal: false }
+
+  - id: seen-fingerprint-stays-quiet
+    title: Opening the same unreleased fingerprint keeps the gift quiet
+    goto: "?groupBy=status&lastSeenVersion=0.4.4&lastSeenUnreleased=current"
+    assert:
+      - whats_new: { icon: true, unseen: false }

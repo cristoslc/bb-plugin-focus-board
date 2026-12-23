@@ -208,10 +208,22 @@ through `puppeteer-core` (nothing is downloaded), writes a report per suite to
   children, whose whole family rides along), Mark Done, and Unpin — each from
   a scrolled view where the destination lane sits offscreen — all bring the
   relocated card into view once, while passive changes scroll nothing.
-- `uat-whats-new.yaml` — the toolbar's gift button: an upgrade pulses it,
-  opening the modal lists the delta and marks the version seen (the button
-  stays), the quiet button still opens the full recent list, Escape closes
-  the modal, and fresh installs / same-version revisits never pulse.
+- `uat-whats-new.yaml` — the toolbar's gift button: on a tree whose
+  `[Unreleased]` group carries a bullet an upgrade pulses the gift and the
+  click deep-links to What's new; on a post-re-arm tree with an empty group
+  the documented quiet-gear state is accepted and the feed is still reached
+  through its rail tab; opening the modal lists the delta and marks it seen
+  (the button stays), Escape closes the modal, and fresh installs /
+  same-version revisits never pulse.
+- `uat-whats-new-unreleased.yaml` — the pulsing-gift transition branch on any
+  tree: opts into the harness's one-bullet `[Unreleased]` fixture
+  (`defaults.unreleasedFixture: true`) and asserts the gift pulses, the click
+  opens the feed with the unreleased bullet shown, opening clears the pulse,
+  and a matching seen fingerprint stays quiet.
+- Suite steps may carry `when_unreleased: true|false`: the runner reads
+  `CHANGELOG.md`'s `[Unreleased]` group (or the suite's fixture) and runs the
+  matching branch, recording the other branch as a named `skip` row instead
+  of failing or silently dropping it.
 - `uat-glyph-glue.yaml` — the pane's inline-code open glyph in Chrome's real
   line breaker: a ~70-character workspace path in the fixture thread wraps
   in the 480px pane and the glyph stays glued to the path's last character,

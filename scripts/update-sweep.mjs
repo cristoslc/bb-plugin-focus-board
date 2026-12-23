@@ -449,6 +449,67 @@ export function evaluateGateResults(results) {
   };
 }
 
+/**
+ * The scheduled automation that owns every blocked update's retry. The sweep
+ * is stateless: each scheduled run re-surveys every update, so the next run
+ * of this same automation is the continuation that picks a blocked item up
+ * without any operator waking up. `UPDATE_SWEEP_AUTOMATION_ID` can override
+ * the id for a mirrored deployment; the defaults are the stored bb automation
+ * (`auto_5obfbtii6ps`, cron `30 5 * * *`, America/New_York).
+ */
+export const DEFAULT_SWEEP_AUTOMATION = Object.freeze({
+  id: process.env.UPDATE_SWEEP_AUTOMATION_ID ?? "auto_5obfbtii6ps",
+  name: "focus-board update sweep",
+  schedule: "cron 30 5 * * * America/New_York",
+});
+
+/**
+ * A blocked update's continuation record. Every blocked item must carry one:
+ * it names the automation that owns the retry and the next run that picks it
+ * up. `requiresOperator` is always false; a red gate, unpatchable advisory,
+ * or out-of-scope migration never becomes an operator question and never
+ * waits on unrelated future work such as a changelog bullet.
+ */
+export function retryContinuation({
+  name,
+  current,
+  target,
+  gate,
+  exitCode,
+  owner = DEFAULT_SWEEP_AUTOMATION,
+}) {
+  const missing = [
+    name ? null : "name",
+    current ? null : "current",
+    target ? null : "target",
+    gate ? null : "gate",
+    typeof exitCode === "number" && Number.isFinite(exitCode) ? null : "exitCode",
+    owner?.id ? null : "owner.id",
+  ].filter(Boolean);
+  if (missing.length > 0) {
+    throw new SweepFailure(
+      "continuation:incomplete",
+      `continuation is missing ${missing.join(", ")}; every blocked update must name its package, target, gate, exit code and automation owner`,
+    );
+  }
+  return {
+    package: name,
+    current,
+    target,
+    gate,
+    exitCode,
+    automationOwner: owner.name,
+    automationId: owner.id,
+    retry: `next scheduled run (${owner.schedule})`,
+    requiresOperator: false,
+  };
+}
+
+/** Render one continuation line for the report; every blocked item gets one. */
+export function describeContinuation(continuation) {
+  return `- ${continuation.package} ${continuation.current} -> ${continuation.target}: blocked by ${continuation.gate} (exit ${continuation.exitCode}); Automation owner: ${continuation.automationOwner} (${continuation.automationId}); Retry: ${continuation.retry}; operator action: none`;
+}
+
 // ---------------------------------------------------------------------------
 // Preflight
 // ---------------------------------------------------------------------------
@@ -636,6 +697,8 @@ export async function collectSurvey(p) {
   };
   survey.dependabotPrs = prs.filter((pr) => pr.kind === "dependabot");
   survey.touchedPrs = prs.filter((pr) => pr.kind !== "dependabot");
+  survey.automation = { ...DEFAULT_SWEEP_AUTOMATION };
+  survey.continuations = [];
   survey.hasWork =
     survey.audit.total > 0 ||
     updates.length > 0 ||
@@ -763,6 +826,18 @@ export function renderReport(survey) {
   lines.push(
     "- shipped behavior or runtime dependencies: `npm run release-safety` (runs tests, typecheck, build, gates, every UAT suite, the live smoke with automatic host provisioning, and the release screenshots with deterministic evidence checks)",
   );
+  const automation = survey.automation ?? DEFAULT_SWEEP_AUTOMATION;
+  lines.push(
+    "",
+    "## Automated retry ownership",
+    "",
+    `- Scheduled automation: ${automation.name} (${automation.id}), ${automation.schedule}.`,
+    "- The next scheduled run of this automation re-surveys every update and retries every blocked item automatically. No update is parked on the operator or on a future changelog bullet.",
+    "- When a deterministic baseline gate blocks a wave, repair the baseline in the same run when the fix fits, then rerun the chain and land the wave; otherwise record the blocked item with the continuation fields below.",
+  );
+  for (const continuation of survey.continuations ?? []) {
+    lines.push(describeContinuation(continuation));
+  }
   return lines.join("\n");
 }
 
