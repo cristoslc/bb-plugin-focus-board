@@ -1,27 +1,31 @@
 #!/usr/bin/env node
 /**
  * The deterministic half of a scheduled update sweep: preflight, survey, pin
- * audit, update classification and the report. The judgement calls — which
- * wave to apply, whether a migration fits in one run, whether a gate is green
- * — stay with the agent following `docs/maintenance/update-sweep-commission.md`.
+ * audit, update classification, durable SLO staleness/overdue checks and the
+ * report. The judgement calls — which wave to apply, whether a migration fits
+ * in one run, whether a gate is green — stay with the agent following
+ * `docs/maintenance/update-sweep-commission.md`.
  *
  * The split mirrors `scripts/release-pipeline.mjs`: everything mechanical is
  * here and proved by tests; the agent keeps the review and the merges.
  *
  * Commands:
  *   preflight   refuse to start on a dirty tree, an unresolved merge, or main
- *   survey      read audit, outdated, pins, docs claims and open PRs; print a report
- *   run         preflight → survey → report (writes `--report <path>` only when
- *               not `--dry-run`); a quiet no-op prints one line
+ *   survey      read audit, outdated, pins, docs claims, PRs and durable SLO
+ *               state; print a report and persist first-seen clocks unless --dry-run
+ *   run         preflight → survey → report (writes `--report <path>` and SLO
+ *               state only when not `--dry-run`); a quiet no-op prints one line
  *
  * `--dry-run` never writes a file, never runs a mutating command, and leaves
- * the checkout byte-identical. The script never merges a pull request and
+ * the checkout byte-identical (it reads the durable SLO state but does not
+ * persist new first-seen clocks). The script never merges a pull request and
  * never edits a dependency: it names the Dependabot PRs that may be merged
  * after the gates pass, classifies updates into range-safe and breaking, and
  * leaves foreign and release PRs untouched.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -52,6 +56,15 @@ export function defaultExec(command, args, { cwd } = {}) {
   return { status: result.status ?? 1, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
 }
 
+/**
+ * Durable SLO state lives outside the checkout so every fresh worktree on the
+ * machine reads and updates the same first-seen clocks. It never dirties the
+ * tree and survives branch switches, rebases, and worktree removal.
+ */
+export function defaultSloStateFile(env = process.env, home = homedir()) {
+  return env.UPDATE_SWEEP_STATE_FILE ?? join(home, ".local", "state", "focus-board", "update-sweep-slo.json");
+}
+
 export function createSweep({
   root = REPO_ROOT,
   dryRun = false,
@@ -65,6 +78,8 @@ export function createSweep({
   exists = existsSync,
   listDir = (path) => readdirSync(path),
   mkdir = (path) => mkdirSync(path, { recursive: true }),
+  rename = (from, to) => renameSync(from, to),
+  stateFile = defaultSloStateFile(),
 } = {}) {
   return {
     root,
@@ -79,6 +94,8 @@ export function createSweep({
     exists,
     listDir,
     mkdir,
+    rename,
+    stateFile,
     state: { survey: null },
   };
 }
@@ -450,9 +467,10 @@ export function evaluateGateResults(results) {
 }
 
 /**
- * The scheduled automation that owns every blocked update's retry. The sweep
- * is stateless: each scheduled run re-surveys every update, so the next run
- * of this same automation is the continuation that picks a blocked item up
+ * The scheduled automation that owns every blocked update's retry. Each
+ * scheduled run re-surveys every update and reads the durable SLO state
+ * (defaultSloStateFile) for first-seen clocks, so the next run of this same
+ * automation is the continuation that picks a blocked or overdue item up
  * without any operator waking up. `UPDATE_SWEEP_AUTOMATION_ID` can override
  * the id for a mirrored deployment; the defaults are the stored bb automation
  * (`auto_5obfbtii6ps`, cron `30 5 * * *`, America/New_York).
@@ -468,7 +486,7 @@ export const DEFAULT_SWEEP_AUTOMATION = Object.freeze({
  * it names the automation that owns the retry and the next run that picks it
  * up. `requiresOperator` is always false; a red gate, unpatchable advisory,
  * or out-of-scope migration never becomes an operator question and never
- * waits on unrelated future work such as a changelog bullet.
+ * waits on unrelated future work.
  */
 export function retryContinuation({
   name,
@@ -508,6 +526,307 @@ export function retryContinuation({
 /** Render one continuation line for the report; every blocked item gets one. */
 export function describeContinuation(continuation) {
   return `- ${continuation.package} ${continuation.current} -> ${continuation.target}: blocked by ${continuation.gate} (exit ${continuation.exitCode}); Automation owner: ${continuation.automationOwner} (${continuation.automationId}); Retry: ${continuation.retry}; operator action: none`;
+}
+
+/**
+ * Update-promotion SLOs by class, in hours. The clock starts when a survey
+ * first sees an item and persists in defaultSloStateFile across runs; an item
+ * is overdue strictly after its SLO has elapsed. Baseline-gate blockers get
+ * the shortest clock because they hold up every update behind them.
+ */
+export const UPDATE_PROMOTION_SLOS = Object.freeze([
+  {
+    class: "security-advisory",
+    label: "Security advisories",
+    sloHours: 24,
+    action: "patch and land in the same run, or record the unpatchable continuation",
+  },
+  {
+    class: "dependabot-pr",
+    label: "Dependabot PRs",
+    sloHours: 48,
+    action: "refresh, run gates, and merge, or rebase/recreate then merge",
+  },
+  {
+    class: "range-safe-production",
+    label: "Range-safe production dependencies",
+    sloHours: 72,
+    action: "apply in the next range-safe wave and land through a PR",
+  },
+  {
+    class: "range-safe-development",
+    label: "Range-safe dev dependencies",
+    sloHours: 168,
+    action: "apply in the next range-safe wave and land through a PR",
+  },
+  {
+    class: "breaking-migration",
+    label: "Breaking migrations",
+    sloHours: 720,
+    action: "complete the migration when it fits this run, otherwise keep the continuation active",
+  },
+  {
+    class: "pin-or-doc-drift",
+    label: "Pin or documented-claim drift",
+    sloHours: 72,
+    action: "refresh the pin or documented claim in the same change",
+  },
+  {
+    class: "baseline-gate-blocker",
+    label: "Baseline-gate blockers",
+    sloHours: 24,
+    action: "repair the baseline in the same run or retry the blocked update at the next gate run",
+  },
+]);
+
+export function sloForClass(className) {
+  const entry = UPDATE_PROMOTION_SLOS.find((candidate) => candidate.class === className);
+  if (entry === undefined) {
+    throw new SweepFailure(
+      "slo:unknown-class",
+      `"${className}" is not one of the update-promotion SLO classes: ${UPDATE_PROMOTION_SLOS.map((candidate) => candidate.class).join(", ")}`,
+    );
+  }
+  return entry;
+}
+
+function toValidDate(value, reason, label) {
+  const date = value instanceof Date ? new Date(value.getTime()) : new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    throw new SweepFailure(reason, `${label} is not a valid date: ${JSON.stringify(value)}`);
+  }
+  return date;
+}
+
+/** Human duration used for ages and overdue-by amounts. */
+export function formatDuration(ms) {
+  if (!Number.isFinite(ms) || ms <= 0) return "0m";
+  if (ms < 60_000) return "<1m";
+  const totalMinutes = Math.floor(ms / 60_000);
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const minutes = totalMinutes % 60;
+  if (days > 0) return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
+  if (hours > 0) return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
+  return `${minutes}m`;
+}
+
+/** Collect the active promotion work items a survey currently sees. */
+export function collectSloItems(survey) {
+  const items = [];
+  for (const vulnerability of survey?.audit?.vulnerabilities ?? []) {
+    const advisories = vulnerability.advisories?.length > 0
+      ? vulnerability.advisories
+      : [{ id: null, title: "", range: "" }];
+    for (const advisory of advisories) {
+      const reference = advisory.id ?? advisory.title ?? advisory.range ?? "advisory";
+      const id = `security-advisory:${vulnerability.name}:${reference}`;
+      items.push({
+        id,
+        class: "security-advisory",
+        label: `${vulnerability.name} ${vulnerability.severity ?? "unknown"} ${reference}`,
+        current: advisory.range ?? null,
+        target: "patched version",
+        detail: advisory.title ?? "",
+      });
+    }
+  }
+  for (const pr of survey?.dependabotPrs ?? []) {
+    items.push({
+      id: `dependabot-pr:${pr.number}`,
+      class: "dependabot-pr",
+      label: `#${pr.number} ${pr.title ?? ""}`.trim(),
+      current: pr.headRefName ?? null,
+      target: pr.action === "rebase-or-recreate" ? "rebase/recreate then gates+merge" : "gates+merge",
+      detail: pr.reason ?? "",
+    });
+  }
+  for (const update of survey?.updates ?? []) {
+    if (update.rangeSafe && update.rangeSafeTarget) {
+      const className = update.group === "production" ? "range-safe-production" : "range-safe-development";
+      items.push({
+        id: `update:${update.name}:${update.current}:${update.rangeSafeTarget}`,
+        class: className,
+        label: `${update.name} ${update.current} -> ${update.rangeSafeTarget}`,
+        current: update.current,
+        target: update.rangeSafeTarget,
+        detail: `${update.group} dependency within ${update.range ?? "range"}`,
+      });
+    }
+    const breakingTarget = update.breakingTarget ?? (update.kind === "pinned" ? update.latest : null);
+    if (breakingTarget !== null && breakingTarget !== undefined && breakingTarget !== update.current) {
+      items.push({
+        id: `breaking-migration:${update.name}:${update.current}:${breakingTarget}`,
+        class: "breaking-migration",
+        label: `${update.name} ${update.current} -> ${breakingTarget}`,
+        current: update.current,
+        target: breakingTarget,
+        detail: update.kind === "pinned"
+          ? `pinned by ${update.pinnedBy ?? "manifest pin"}`
+          : `outside ${update.range ?? "declared range"}`,
+      });
+    }
+  }
+  for (const drift of survey?.pinDrifts ?? []) {
+    items.push({
+      id: `pin-or-doc-drift:${drift.kind}:${drift.name}:${drift.detail}`,
+      class: "pin-or-doc-drift",
+      label: `${drift.kind}: ${drift.name}`,
+      current: null,
+      target: "matches lockfile and documentation",
+      detail: drift.detail ?? "",
+    });
+  }
+  for (const claim of survey?.staleDocClaims ?? []) {
+    items.push({
+      id: `pin-or-doc-drift:stale-doc:${claim.doc}:${claim.name ?? "unknown"}:${claim.claimedVersion}:${claim.latestVersion ?? "unknown"}`,
+      class: "pin-or-doc-drift",
+      label: `${claim.doc} claims Latest published ${claim.claimedVersion}${claim.name ? ` for ${claim.name}` : ""}`,
+      current: claim.claimedVersion,
+      target: claim.latestVersion ?? "current registry version",
+      detail: `registry reports ${claim.latestVersion ?? "unknown"}`,
+    });
+  }
+  return items;
+}
+
+/**
+ * Evaluate every active item against its class SLO. `priorItems` is the
+ * persisted state map from earlier runs; an item's firstSeen carries forward
+ * by id so re-reporting never resets its clock. An item is overdue strictly
+ * after its SLO window (ageMs > sloMs); the exact boundary is still on time.
+ */
+export function evaluateSloItems({ items, priorItems = {}, now = new Date() }) {
+  const nowDate = toValidDate(now, "slo:invalid-now", "now");
+  const nowIso = nowDate.toISOString();
+  const entries = [];
+  const stateItems = {};
+  for (const item of items ?? []) {
+    if (item === null || typeof item !== "object" || typeof item.id !== "string" || item.id === "" || typeof item.class !== "string") {
+      throw new SweepFailure("slo:incomplete-item", `every SLO item needs a non-empty id and class, got ${JSON.stringify(item)}`);
+    }
+    const config = sloForClass(item.class);
+    const prior = priorItems?.[item.id];
+    const firstSeenRaw = prior?.firstSeen ?? nowIso;
+    const firstSeenDate = toValidDate(firstSeenRaw, "slo:invalid-first-seen", `item ${item.id} firstSeen`);
+    const firstSeen = firstSeenDate.toISOString();
+    const ageMs = Math.max(0, nowDate.getTime() - firstSeenDate.getTime());
+    const sloMs = config.sloHours * 60 * 60 * 1000;
+    const overdue = ageMs > sloMs;
+    const overdueMs = overdue ? ageMs - sloMs : 0;
+    const entry = {
+      ...item,
+      sloHours: config.sloHours,
+      sloAction: config.action,
+      firstSeen,
+      lastSeen: nowIso,
+      ageMs,
+      age: formatDuration(ageMs),
+      deadline: new Date(firstSeenDate.getTime() + sloMs).toISOString(),
+      overdue,
+      overdueMs,
+      overdueBy: overdue ? formatDuration(overdueMs) : "0m",
+    };
+    entries.push(entry);
+    stateItems[item.id] = { ...item, firstSeen, lastSeen: nowIso };
+  }
+  return {
+    entries,
+    overdue: entries.filter((entry) => entry.overdue),
+    stateItems,
+  };
+}
+
+/** Stable id for a baseline-gate blocker SLO item. */
+export function baselineBlockerId({ gate, item }) {
+  if (typeof gate !== "string" || gate.trim() === "" || typeof item !== "string" || item.trim() === "") {
+    throw new SweepFailure("blocker:incomplete", "a baseline blocker needs a non-empty gate and item id");
+  }
+  return `baseline-gate-blocker:${gate}:${item}`;
+}
+
+/** Add or refresh a baseline-gate blocker, preserving its original firstSeen. */
+export function recordBaselineBlocker(state, { gate, item, label = null, detail = "" }, now = new Date()) {
+  const id = baselineBlockerId({ gate, item });
+  const nowIso = toValidDate(now, "slo:invalid-now", "now").toISOString();
+  const prior = state?.items?.[id];
+  const firstSeen = prior?.firstSeen ?? nowIso;
+  return {
+    ...state,
+    version: 1,
+    updatedAt: nowIso,
+    items: {
+      ...(state?.items ?? {}),
+      [id]: {
+        id,
+        class: "baseline-gate-blocker",
+        label: label ?? `baseline gate ${gate} blocking ${item}`,
+        current: gate,
+        target: "unblocked",
+        detail,
+        gate,
+        update: item,
+        firstSeen,
+        lastSeen: nowIso,
+      },
+    },
+  };
+}
+
+/** Remove a resolved baseline-gate blocker; clearing an unknown one fails loud. */
+export function clearBaselineBlocker(state, { gate, item }, now = new Date()) {
+  const id = baselineBlockerId({ gate, item });
+  const items = { ...(state?.items ?? {}) };
+  if (!Object.prototype.hasOwnProperty.call(items, id)) {
+    throw new SweepFailure("blocker:not-found", `no baseline blocker is recorded for ${gate} on ${item}`);
+  }
+  delete items[id];
+  return {
+    ...state,
+    version: 1,
+    updatedAt: toValidDate(now, "slo:invalid-now", "now").toISOString(),
+    items,
+  };
+}
+
+function emptySloState() {
+  return { version: 1, updatedAt: null, items: {} };
+}
+
+function sloStatePath(p) {
+  return resolve(p.root, p.stateFile);
+}
+
+function readSloState(p) {
+  const target = sloStatePath(p);
+  if (!p.exists(target)) return emptySloState();
+  const raw = p.readFile(target);
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new SweepFailure("slo:invalid-state", `${target} is not valid JSON`);
+  }
+  if (
+    parsed === null ||
+    typeof parsed !== "object" ||
+    parsed.version !== 1 ||
+    parsed.items === null ||
+    typeof parsed.items !== "object" ||
+    Array.isArray(parsed.items)
+  ) {
+    throw new SweepFailure("slo:invalid-state", `${target} must be a version 1 object with an items map`);
+  }
+  return parsed;
+}
+
+function writeSloState(p, state) {
+  const target = sloStatePath(p);
+  p.mkdir(dirname(target));
+  const temporary = `${target}.tmp-${process.pid}`;
+  p.writeFile(temporary, `${JSON.stringify(state, null, 2)}\n`);
+  p.rename(temporary, target);
+  return target;
 }
 
 // ---------------------------------------------------------------------------
@@ -602,6 +921,8 @@ function readJsonFile(p, step, file) {
 }
 
 export async function collectSurvey(p) {
+  const now = p.now();
+  const priorSloState = readSloState(p);
   const packageJson = readJsonFile(p, "survey", "package.json");
   const packageLock = readJsonFile(p, "survey", "package-lock.json");
   const audit = extractAudit(npmJson(p, ["audit", "--json"]));
@@ -682,7 +1003,7 @@ export async function collectSurvey(p) {
   });
 
   const survey = {
-    date: formatDate(p.now()),
+    date: formatDate(now),
     audit,
     updates,
     pins,
@@ -699,12 +1020,43 @@ export async function collectSurvey(p) {
   survey.touchedPrs = prs.filter((pr) => pr.kind !== "dependabot");
   survey.automation = { ...DEFAULT_SWEEP_AUTOMATION };
   survey.continuations = [];
+  const priorBlockers = Object.values(priorSloState.items ?? {}).filter(
+    (entry) => entry !== null && typeof entry === "object" && entry.class === "baseline-gate-blocker",
+  );
+  survey.baselineGateBlockers = priorBlockers;
+  const slo = evaluateSloItems({
+    items: [...collectSloItems(survey), ...priorBlockers],
+    priorItems: priorSloState.items ?? {},
+    now,
+  });
+  survey.slo = {
+    stateFile: p.stateFile,
+    table: UPDATE_PROMOTION_SLOS.map((entry) => {
+      const entries = slo.entries.filter((item) => item.class === entry.class);
+      return {
+        ...entry,
+        active: entries.length,
+        overdue: entries.filter((item) => item.overdue).length,
+      };
+    }),
+    items: slo.entries,
+    overdue: slo.overdue,
+  };
+  survey.overdue = slo.overdue;
   survey.hasWork =
     survey.audit.total > 0 ||
     updates.length > 0 ||
     survey.dependabotPrs.length > 0 ||
     survey.staleDocClaims.length > 0 ||
-    survey.pinDrifts.length > 0;
+    survey.pinDrifts.length > 0 ||
+    survey.overdue.length > 0;
+  if (!p.dryRun) {
+    writeSloState(p, {
+      version: 1,
+      updatedAt: now.toISOString(),
+      items: slo.stateItems,
+    });
+  }
   p.state.survey = survey;
   return survey;
 }
@@ -723,6 +1075,7 @@ const NO_OP_LINE = "update sweep: nothing to do — no advisories, no outdated p
 
 export function renderReport(survey) {
   const lines = [`# Update sweep report — ${survey.date}`, ""];
+  const automation = survey.automation ?? DEFAULT_SWEEP_AUTOMATION;
   const counts = survey.audit.counts;
   const severityOrder = ["critical", "high", "moderate", "low"];
   lines.push(
@@ -751,6 +1104,30 @@ export function renderReport(survey) {
   lines.push(
     `- pins: ${survey.pins.dependencies.length} dependency specs, ${survey.pins.engines.length} engine floors, ${survey.pins.allowScripts.length} native-build approvals, ${survey.pins.documentedPins.length} documented pins; ${survey.pinDrifts.length} drift(s), ${survey.staleDocClaims.length} stale doc claim(s)`,
   );
+
+  if (survey.slo !== undefined) {
+    lines.push("", "## Update-promotion SLOs");
+    for (const entry of survey.slo.table) {
+      lines.push(
+        `- ${entry.class} — ${entry.label}: SLO ${entry.sloHours}h; ${entry.active} active, ${entry.overdue} overdue; ${entry.action}`,
+      );
+    }
+    lines.push("", "## SLO status");
+    if (survey.slo.items.length === 0) lines.push("- no active promotion items");
+    for (const item of survey.slo.items) {
+      lines.push(
+        `- ${item.overdue ? `OVERDUE by ${item.overdueBy}` : "within SLO"} — [${item.class}] ${item.label} (${item.id}); first seen ${item.firstSeen}, age ${item.age}, SLO ${item.sloHours}h`,
+      );
+    }
+    if (survey.slo.overdue.length > 0) {
+      lines.push("", "## Overdue items — retry or repair now");
+      for (const item of survey.slo.overdue) {
+        lines.push(
+          `- [${item.class}] ${item.label} (${item.id}): overdue by ${item.overdueBy} (first seen ${item.firstSeen}, age ${item.age}, SLO ${item.sloHours}h); ${item.sloAction}; Automation owner: ${automation.name} (${automation.id}); Retry: next scheduled run (${automation.schedule}); operator action: none`,
+        );
+      }
+    }
+  }
 
   if (survey.prs.length > 0) {
     lines.push("", "## Open pull requests");
@@ -826,14 +1203,13 @@ export function renderReport(survey) {
   lines.push(
     "- shipped behavior or runtime dependencies: `npm run release-safety` (runs tests, typecheck, build, gates, every UAT suite, the live smoke with automatic host provisioning, and the release screenshots with deterministic evidence checks)",
   );
-  const automation = survey.automation ?? DEFAULT_SWEEP_AUTOMATION;
   lines.push(
     "",
     "## Automated retry ownership",
     "",
     `- Scheduled automation: ${automation.name} (${automation.id}), ${automation.schedule}.`,
-    "- The next scheduled run of this automation re-surveys every update and retries every blocked item automatically. No update is parked on the operator or on a future changelog bullet.",
-    "- When a deterministic baseline gate blocks a wave, repair the baseline in the same run when the fix fits, then rerun the chain and land the wave; otherwise record the blocked item with the continuation fields below.",
+    "- The next scheduled run of this automation re-surveys every update and retries every blocked or overdue item automatically. First-seen clocks live in the durable SLO state file outside the checkout, so every fresh worktree sees the same clocks and re-reporting never resets them.",
+    "- When a deterministic baseline gate blocks a wave, repair the baseline in the same run when the fix fits, then rerun the chain and land the wave; otherwise record the baseline blocker with `record-blocker` and the continuation fields below. Clear it with `clear-blocker` once repaired or landed.",
   );
   for (const continuation of survey.continuations ?? []) {
     lines.push(describeContinuation(continuation));
@@ -889,28 +1265,55 @@ const USAGE = `update-sweep — the deterministic half of a Focus Board update s
   node scripts/update-sweep.mjs <command> [options]
 
 Commands
-  preflight   refuse to start on a dirty tree, an unresolved merge, or main
-  survey      read audit, outdated, pins, docs claims and open PRs; print a report
-  run         preflight then survey; prints the plan, a quiet no-op, or a report
+  preflight       refuse to start on a dirty tree, an unresolved merge, or main
+  survey          read audit, outdated, pins, docs claims, PRs and SLO state; print a report
+  run             preflight then survey; prints the plan, a quiet no-op, or a report
+  record-blocker  persist a baseline-gate blocker with its original first-seen clock
+  clear-blocker   remove a resolved baseline-gate blocker from the durable state
 
 Options
-  --dry-run        read and print only; write no report file and mutate nothing
+  --dry-run        read and print only; write no report file or SLO state, mutate nothing
   --json           print the survey as JSON (before/after counts for the report)
   --report <path>  write the report file (never written under --dry-run)
   --root <path>    operate on another checkout (defaults to this repo)
+  --state <path>   durable SLO state file (default ~/.local/state/focus-board/update-sweep-slo.json)
+  --gate <name>    baseline gate name for record-blocker / clear-blocker
+  --item <id>      update item id blocked by the baseline gate
+  --label <text>   optional human label for a recorded baseline blocker
+  --detail <text>  optional detail for a recorded baseline blocker
   --help           show this help
 `;
 
 export function parseArgs(argv) {
-  const options = { command: null, dryRun: false, json: false, report: null, root: null, help: false };
-  const withValue = new Set(["--report", "--root"]);
+  const options = {
+    command: null,
+    dryRun: false,
+    json: false,
+    report: null,
+    root: null,
+    state: null,
+    gate: null,
+    item: null,
+    label: null,
+    detail: null,
+    help: false,
+  };
+  const withValue = {
+    "--report": "report",
+    "--root": "root",
+    "--state": "state",
+    "--gate": "gate",
+    "--item": "item",
+    "--label": "label",
+    "--detail": "detail",
+  };
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
     const [flag, inline] = argument.split("=");
-    if (withValue.has(flag)) {
+    if (Object.prototype.hasOwnProperty.call(withValue, flag)) {
       const value = inline ?? argv[(index += 1)];
       if (value === undefined) throw new SweepFailure("cli:missing-value", `${flag} needs a value`);
-      options[flag === "--report" ? "report" : "root"] = value;
+      options[withValue[flag]] = value;
       continue;
     }
     if (flag === "--dry-run") options.dryRun = true;
@@ -939,6 +1342,7 @@ export async function main(argv) {
   const p = createSweep({
     root: options.root === null ? REPO_ROOT : resolve(options.root),
     dryRun: options.dryRun,
+    ...(options.state === null ? {} : { stateFile: options.state }),
     // --json keeps stdout a single parseable document; progress and preflight
     // lines go to stderr instead.
     log: options.json ? (line = "") => { if (line !== "") console.error(line); } : undefined,
@@ -953,6 +1357,32 @@ export async function main(argv) {
         console.error(`update-sweep:preflight:${condition.name}: ${condition.detail}`);
       }
       return outcome.failures.length > 0 ? 1 : 0;
+    }
+    if (options.command === "record-blocker" || options.command === "clear-blocker") {
+      if (options.gate === null || options.item === null) {
+        throw new SweepFailure(
+          "cli:missing-value",
+          `${options.command} needs --gate <name> and --item <update id>`,
+        );
+      }
+      const state = readSloState(p);
+      const blockerId = baselineBlockerId({ gate: options.gate, item: options.item });
+      const next =
+        options.command === "record-blocker"
+          ? recordBaselineBlocker(
+              state,
+              {
+                gate: options.gate,
+                item: options.item,
+                label: options.label,
+                detail: options.detail ?? "",
+              },
+              p.now(),
+            )
+          : clearBaselineBlocker(state, { gate: options.gate, item: options.item }, p.now());
+      const target = writeSloState(p, next);
+      console.log(`update-sweep: ${options.command} ${blockerId} in ${target}`);
+      return 0;
     }
     if (options.command !== "survey" && options.command !== "run") {
       throw new SweepFailure("cli:unknown-command", `"${options.command}" is not a command; try --help`);
