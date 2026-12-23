@@ -28,6 +28,7 @@
  * non-blocking visual-style report (scripts/uat/style-review.mjs), which
  * never gates a release.
  */
+import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -35,6 +36,7 @@ import puppeteer from "puppeteer-core";
 import { startHarness } from "./harness.mjs";
 import { notifyGateFailure } from "../release-notify.mjs";
 import { READ_SHOT_METRICS, checkShotDom, checkShotEvidence } from "./shot-evidence.mjs";
+import { releaseShotModalRoute, unreleasedPresence } from "./whats-new-state.ts";
 
 const CHROME =
   process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -73,9 +75,10 @@ async function openFilterRibbon(target) {
 
 /** The toolbar's gear/gift button and the New thread button both open a
  *  dialog; the modal's tabs (Behavior, Appearance, What's new) switch via
- *  role="tab" inside it. On a prerelease dev build with unreleased bullets
- *  the gear always renders as the gift, so the settings-tab shots open it
- *  through the gift and then click their tab. */
+ *  role="tab" inside it. The gear/gift button is a quiet settings gear when
+ *  [Unreleased] is empty and the pulsing gift when a bullet exists, so modal
+ *  shots take their label from releaseShotModalRoute for this build's state
+ *  and then click their tab explicitly. */
 async function openToolbarModal(target, titleOrText) {
   await target.evaluate((label) => {
     const button = [...document.querySelectorAll("button")].find(
@@ -125,12 +128,15 @@ const SHOTS = [
   { name: "lanes-desktop", viewport: "desktop", url: LANES_PARAMS },
   { name: "lanes-phone", viewport: "phone", url: LANES_PARAMS },
   { name: "families-desktop", viewport: "desktop", url: "groupBy=group&demo=1&collapsed=thr_demo_needs,thr_demo_work" },
-  { name: "modal-whats-new-desktop", viewport: "desktop", url: MODAL_PARAMS, toolbarButton: "What's new" },
-  { name: "modal-settings-desktop", viewport: "desktop", url: MODAL_PARAMS, toolbarButton: "What's new", modalTab: "Behavior" },
-  { name: "modal-appearance-desktop", viewport: "desktop", url: MODAL_PARAMS, toolbarButton: "What's new", modalTab: "Appearance" },
+  { name: "modal-whats-new-desktop", viewport: "desktop", url: MODAL_PARAMS, modalIntent: "whats-new" },
+  { name: "modal-settings-desktop", viewport: "desktop", url: MODAL_PARAMS, modalIntent: "settings" },
+  { name: "modal-appearance-desktop", viewport: "desktop", url: MODAL_PARAMS, modalIntent: "appearance" },
   { name: "modal-new-thread-desktop", viewport: "desktop", toolbarButton: "New thread" },
 ];
 
+const unreleased = unreleasedPresence({
+  markdown: readFileSync(fileURLToPath(new URL("../../CHANGELOG.md", import.meta.url)), "utf8"),
+});
 const harness = await startHarness(5199);
 
 const browser = await puppeteer.launch({
@@ -169,9 +175,17 @@ try {
       await new Promise((resolve) => setTimeout(resolve, 400));
       if (shot.pane) await openPane(page);
       if (shot.palette) await openFilterRibbon(page);
-      if (shot.toolbarButton) {
-        await openToolbarModal(page, shot.toolbarButton);
-        if (shot.modalTab) await selectModalTab(page, shot.modalTab);
+      const modalRoute = shot.modalIntent
+        ? releaseShotModalRoute({
+            hasUnreleased: unreleased.hasUnreleased,
+            intent: shot.modalIntent,
+          })
+        : null;
+      const toolbarButton = modalRoute?.button ?? shot.toolbarButton;
+      if (toolbarButton) {
+        await openToolbarModal(page, toolbarButton);
+        if (modalRoute) await selectModalTab(page, modalRoute.tab);
+        else if (shot.modalTab) await selectModalTab(page, shot.modalTab);
       }
       const shotPath = `${OUT_DIR}${name}.png`;
       await page.screenshot({
@@ -185,7 +199,7 @@ try {
           empty: Boolean(shot.wait),
           pane: Boolean(shot.pane),
           palette: Boolean(shot.palette),
-          modal: Boolean(shot.toolbarButton),
+          modal: Boolean(toolbarButton),
         },
         metrics,
       });
