@@ -11,15 +11,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  UPDATE_GATE_CHAIN,
   classifyPr,
   classifyUpdate,
   createSweep,
   defaultExec,
+  evaluateGateResults,
   extractAudit,
   extractPins,
   parseSemver,
   parseSpec,
   parseTechDebtDocs,
+  planUpdateGates,
   run,
   satisfies,
   survey,
@@ -340,6 +343,41 @@ describe("pins and documentation claims", () => {
   });
 });
 
+describe("deterministic gate chain", () => {
+  it("requires test, typecheck, build and gates for every update, plus release-safety for shipped work", () => {
+    const tooling = planUpdateGates({ touchesShipped: false }).map((gate: { name: string }) => gate.name);
+    expect(tooling).toEqual(["test", "typecheck", "build", "gates"]);
+    const shipped = planUpdateGates({ touchesShipped: true }).map((gate: { name: string }) => gate.name);
+    expect(shipped).toEqual(["test", "typecheck", "build", "gates", "release-safety"]);
+    expect(UPDATE_GATE_CHAIN.find((gate: { name: string }) => gate.name === "release-safety")).toMatchObject({
+      command: "npm run release-safety",
+    });
+  });
+
+  it("merges only on an all-green chain and blocks red gates by name, never escalating", () => {
+    expect(
+      evaluateGateResults([
+        { name: "test", code: 0 },
+        { name: "typecheck", code: 0 },
+        { name: "build", code: 0 },
+        { name: "gates", code: 0 },
+      ]),
+    ).toEqual({ merge: true, blockedBy: [], escalation: null });
+    const blocked = evaluateGateResults([
+      { name: "test", code: 0 },
+      { name: "typecheck", code: 2 },
+      { name: "gates", code: 1 },
+    ]);
+    expect(blocked.merge).toBe(false);
+    expect(blocked.escalation).toBeNull();
+    expect(blocked.blockedBy).toEqual([
+      { gate: "typecheck", exitCode: 2, reason: "update-sweep:gate:typecheck:exit-2" },
+      { gate: "gates", exitCode: 1, reason: "update-sweep:gate:gates:exit-1" },
+    ]);
+    expect(evaluateGateResults([]).merge).toBe(false);
+  });
+});
+
 describe("pull-request classification", () => {
   it("marks only Dependabot PRs as candidates and leaves release and foreign PRs untouched", () => {
     expect(classifyPr(DEFAULT_PRS[0])).toMatchObject({ kind: "dependabot", action: "verify-gates-and-merge" });
@@ -385,6 +423,8 @@ describe("the sweep against a fixture repo", () => {
     expect(text).toContain('Latest published is 0.6.237');
     expect(text).toContain("plan: would write report to docs/maintenance/report.md");
     expect(text).toContain("preflight: ready to sweep");
+    expect(text).toContain("Safe automation — deterministic gates before any merge");
+    expect(text).toContain("`npm run release-safety`");
 
     expect(existsSync(join(root, "docs", "maintenance", "report.md"))).toBe(false);
     expect(git(root, ["status", "--porcelain"])).toBe("");

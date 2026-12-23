@@ -403,6 +403,52 @@ export function planPrs(prs) {
   });
 }
 
+/**
+ * The deterministic gate chain before any update merge (commission section 5).
+ * The safe-automation rule: every gate here is automated and a green chain is
+ * the complete authority to merge; a red gate blocks the update cleanly and is
+ * recorded by name, never handed to the operator as a question.
+ */
+export const UPDATE_GATE_CHAIN = [
+  { name: "test", command: "npm test", when: "always" },
+  { name: "typecheck", command: "npm run typecheck", when: "always" },
+  { name: "build", command: "npm run build", when: "always" },
+  { name: "gates", command: "npm run gates", when: "always" },
+  {
+    name: "release-safety",
+    command: "npm run release-safety",
+    when: "shipped-or-runtime",
+  },
+];
+
+/** The exact gate list a candidate update must pass before it may merge. */
+export function planUpdateGates({ touchesShipped = false } = {}) {
+  return UPDATE_GATE_CHAIN.filter(
+    (gate) => gate.when === "always" || (gate.when === "shipped-or-runtime" && touchesShipped),
+  ).map((gate) => ({ name: gate.name, command: gate.command }));
+}
+
+/**
+ * Evaluate gate exit codes deterministically: all required gates 0 means the
+ * update may merge; any non-zero exits block with the named gates. There is
+ * no escalation field and no approval branch.
+ */
+export function evaluateGateResults(results) {
+  const entries = Array.isArray(results) ? results : [];
+  const blockedBy = entries
+    .filter((entry) => entry.code !== 0)
+    .map((entry) => ({
+      gate: entry.name,
+      exitCode: entry.code,
+      reason: `update-sweep:gate:${entry.name}:exit-${entry.code}`,
+    }));
+  return {
+    merge: entries.length > 0 && blockedBy.length === 0,
+    blockedBy,
+    escalation: null,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Preflight
 // ---------------------------------------------------------------------------
@@ -423,7 +469,7 @@ async function preflight(p) {
 
   const mergeHead = git(p, ["rev-parse", "--git-path", "MERGE_HEAD"]).stdout.trim();
   const mergeInFlight = mergeHead !== "" && p.exists(resolve(p.root, mergeHead));
-  report("no-merge-in-flight", !mergeInFlight, mergeInFlight ? "a merge is unresolved in this checkout; wait for it" : "");
+  report("no-merge-in-flight", !mergeInFlight, mergeInFlight ? "a merge is unresolved in this checkout; the preflight gate blocks until the checkout is clean" : "");
 
   const branch = git(p, ["rev-parse", "--abbrev-ref", "HEAD"]).stdout.trim();
   report("not-on-main", branch !== "main", branch === "main" ? "the sweep never commits to main; work on dev" : "");
@@ -705,6 +751,18 @@ export function renderReport(survey) {
     lines.push("", "## Engine floors");
     for (const engine of survey.pins.engines) lines.push(`- engines.${engine.name}: \`${engine.spec}\``);
   }
+  lines.push(
+    "",
+    "## Safe automation — deterministic gates before any merge",
+    "",
+    "A green deterministic gate chain is the complete authority to merge; a red gate blocks that update and is recorded by name with its exit code. No gate is an operator escalation.",
+  );
+  for (const gate of planUpdateGates({ touchesShipped: false })) {
+    lines.push(`- always: \`${gate.command}\` (${gate.name})`);
+  }
+  lines.push(
+    "- shipped behavior or runtime dependencies: `npm run release-safety` (runs tests, typecheck, build, gates, every UAT suite, the live smoke with automatic host provisioning, and the release screenshots with deterministic evidence checks)",
+  );
   return lines.join("\n");
 }
 

@@ -6,7 +6,7 @@
  * can never change it.
  */
 import { describe, expect, it, vi } from "vitest";
-import { RELEASE_SAFETY_STAGES, runReleaseSafety } from "../scripts/release-safety.mjs";
+import { RELEASE_SAFETY_STAGES, runReleaseSafety, safetyStageEnv } from "../scripts/release-safety.mjs";
 
 const quiet = { log: () => {}, warn: () => {} };
 
@@ -70,13 +70,39 @@ describe("runReleaseSafety", () => {
     expect(code).toBe(1);
   });
 
-  it("exposes the five documented stages in order", () => {
+  it("exposes every deterministic safety stage in order", () => {
     expect(RELEASE_SAFETY_STAGES.map((stage: { name: string }) => stage.name)).toEqual([
       "check-node-modules",
+      "test",
+      "typecheck",
       "build",
+      "gates",
       "uat",
       "live-smoke",
       "release-shots",
     ]);
+  });
+
+  it("runs the standing security gates inside the chain, not as a manual step", () => {
+    const gatesStage = RELEASE_SAFETY_STAGES.find((stage: { name: string }) => stage.name === "gates");
+    expect(gatesStage).toMatchObject({ name: "gates", args: ["run", "gates"] });
+    const testStage = RELEASE_SAFETY_STAGES.find((stage: { name: string }) => stage.name === "test");
+    expect(testStage).toMatchObject({ name: "test", args: ["test"] });
+  });
+
+  it("redirects gate evidence under the gitignored docs/release-safety tree so a run leaves the checkout clean", () => {
+    const env = safetyStageEnv({ env: { PATH: "/bin" }, root: "/repo" });
+    expect(env).toMatchObject({
+      PATH: "/bin",
+      UAT_REPORT_DIR: "/repo/docs/release-safety/uat/",
+      LIVE_SMOKE_REPORT: "/repo/docs/release-safety/live-smoke.md",
+      OUT_DIR: "/repo/docs/release-safety/live-smoke",
+    });
+    const overridden = safetyStageEnv({
+      env: { UAT_REPORT_DIR: "/elsewhere/", OUT_DIR: "/frames" },
+      root: "/repo",
+    });
+    expect(overridden.UAT_REPORT_DIR).toBe("/elsewhere/");
+    expect(overridden.OUT_DIR).toBe("/frames");
   });
 });

@@ -1,6 +1,6 @@
 /**
  * Release-safety screenshots: render the harness across the states a nightly
- * release's judgement gate reviews before tagging —
+ * release captures as visual evidence before tagging —
  *   - board and open thread pane at desktop 1920x1080, narrow-desktop
  *     1280x800, tablet 768x1024, and phone 390x844;
  *   - the two layouts other than the status columns: the parent-lane board
@@ -19,6 +19,14 @@
  * (nothing is downloaded); set CHROME_PATH if Chrome is not in the default
  * place. Captures into docs/release-safety/ and exits non-zero if any shot
  * fails.
+ *
+ * Deterministic safety checks live here (scripts/uat/shot-evidence.mjs): every
+ * shot must be written, parse as a PNG at the viewport's scaled dimensions,
+ * and show the structural facts the shot promises (board sections and cards,
+ * the opened pane inside the viewport, the filter ribbon, a modal dialog on
+ * screen, or the empty-state region). Taste and appearance stay in the
+ * non-blocking visual-style report (scripts/uat/style-review.mjs), which
+ * never gates a release.
  */
 import { mkdir } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -26,6 +34,7 @@ import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 import { startHarness } from "./harness.mjs";
 import { notifyGateFailure } from "../release-notify.mjs";
+import { READ_SHOT_METRICS, checkShotDom, checkShotEvidence } from "./shot-evidence.mjs";
 
 const CHROME =
   process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -164,10 +173,25 @@ try {
         await openToolbarModal(page, shot.toolbarButton);
         if (shot.modalTab) await selectModalTab(page, shot.modalTab);
       }
+      const shotPath = `${OUT_DIR}${name}.png`;
       await page.screenshot({
-        path: `${OUT_DIR}${name}.png`,
+        path: shotPath,
         timeout: 30_000,
       });
+      const metrics = await page.evaluate(READ_SHOT_METRICS);
+      const dom = checkShotDom({
+        name,
+        expect: {
+          empty: Boolean(shot.wait),
+          pane: Boolean(shot.pane),
+          palette: Boolean(shot.palette),
+          modal: Boolean(shot.toolbarButton),
+        },
+        metrics,
+      });
+      if (!dom.ok) throw new Error(dom.problems.join("; "));
+      const evidence = checkShotEvidence({ name, path: shotPath, viewport: VIEWPORTS[viewport] });
+      if (!evidence.ok) throw new Error(evidence.problems.join("; "));
     } catch (error) {
       failures.push(`${name}: ${error?.message ?? error}`);
     } finally {

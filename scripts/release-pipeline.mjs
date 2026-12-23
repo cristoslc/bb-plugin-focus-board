@@ -16,20 +16,37 @@
  * Steps:
  *   preflight     refuse to start unless the tree, branch, version, changelog
  *                 and signing config can all carry a release
- *   finalize      the finalize commit on the dev lineage: strip `-dev`, rename
+ *   marketplace   deterministic marketplace check: the entry's
+ *                 source.git.range covers the release version
+ *   gates         the full deterministic safety chain: `npm run release-safety`
+ *                 (tests, typecheck, build, gates, UAT, live smoke, release shots)
+ *   finalize      the finalize commit on its own branch: strip `-dev`, rename
  *                 `[Unreleased]` to `[X.Y.Z] - <date>`, regenerate the
- *                 generated modules, commit
+ *                 generated modules, commit; then stamp gates, push, open the
+ *                 PR, merge it on the green chain and fast-forward the main
+ *                 checkout's dev branch
  *   tag           fast-forward main in a temporary worktree, annotated signed
  *                 tag, push tag then main (needs --yes: it is irreversible)
  *   publish       `gh release create`, notes = the section verbatim plus the
  *                 compare link, no binary assets
  *   upload-demos  the manifest's gifs as release assets, each one embedded
  *                 under its bullet with its one-line caption
- *   re-arm        the dev-only prep commit bumping to the next `-dev`
- *   verify        the release page, its assets, main's tip, and dev's re-arm
- *   run           preflight → finalize → (merge gate) → tag → publish →
- *                 upload-demos → re-arm → verify, stopping at the first
- *                 failure with the step and reason named
+ *   re-arm        the dev-only prep commit bumping to the next `-dev` on its
+ *                 own branch; stamp gates, PR, automatic merge, main checkout
+ *                 fast-forward
+ *   verify        the release page, its assets, the tag, main's tip,
+ *                 marketplace range, and dev's re-arm
+ *   run           preflight → marketplace → gates → finalize (+land PR) →
+ *                 tag → publish → upload-demos → re-arm (+land PR) → verify,
+ *                 stopping at the first failure with the step and reason named
+ *
+ * Safe-automation rule (operator ruling 2026-12-22): `run` never pauses for
+ * an operator and never asks for approval. Each gate chain is deterministic:
+ * a green chain is the complete authority to push and merge the finalize and
+ * re-arm PRs; a red gate blocks the release cleanly, names the gate and exit
+ * code, and is recorded as a failure (`release-pipeline:<step>:gate`). There
+ * is no `paused` outcome. The visual-style review is non-blocking and lives
+ * in scripts/uat/style-review.mjs, never in this driver.
  *
  * Every subcommand takes `--dry-run`: it prints the planned actions and
  * validates the inputs it can read, and writes no file, makes no commit, tag,
@@ -38,10 +55,8 @@
  * instead of a failure, because a plan run may legitimately precede capture.
  *
  * Failure shape: `release-pipeline:<step>:<reason>: <detail>` on stderr, then
- * an optional hint, and a non-zero exit. A *gate* (a human step outstanding,
- * such as the finalize commit's PR merge) is not a failure: it prints and
- * exits 0 with its name, so a nightly automation can tell "ship the rest" from
- * "something is wrong".
+ * an optional hint, and a non-zero exit. A red gate is a failure, not a wait
+ * or an escalation.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -54,7 +69,40 @@ import * as plan from "./release-pipeline/plan.mjs";
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 /** The subcommands, in `run` order. */
-export const STEP_NAMES = ["preflight", "finalize", "tag", "publish", "upload-demos", "re-arm", "verify"];
+export const STEP_NAMES = [
+  "preflight",
+  "marketplace",
+  "gates",
+  "finalize",
+  "tag",
+  "publish",
+  "upload-demos",
+  "re-arm",
+  "verify",
+];
+
+/** The marketplace entry the deterministic range check reads. */
+export const MARKETPLACE_ENTRY_URL =
+  "https://raw.githubusercontent.com/get-bb/marketplace/main/entries/focus-board.json";
+
+/**
+ * The deterministic gate chains the driver runs itself. `full` is the whole
+ * release-safety chain (which now runs tests, typecheck, build, the standing
+ * security gates, every UAT suite, the live smoke and the release shots);
+ * `stamp` guards the finalize and re-arm commits, which move only version
+ * stamps, changelog text and generated modules.
+ */
+export const GATE_COMMANDS = {
+  full: [
+    { name: "release-safety", command: process.execPath, args: ["scripts/release-safety.mjs"] },
+  ],
+  stamp: [
+    { name: "test", command: "npm", args: ["test"] },
+    { name: "typecheck", command: "npm", args: ["run", "typecheck"] },
+    { name: "build", command: "npm", args: ["run", "build"] },
+    { name: "gates", command: "npm", args: ["run", "gates"] },
+  ],
+};
 
 /** The paths a finalize commit carries (release.md section 3). */
 export const FINALIZE_PATHS = [
@@ -84,12 +132,49 @@ export class PipelineFailure extends Error {
 }
 
 /** Spawns a command and returns its status and streams; never throws on exit codes. */
-export function defaultExec(command, args, { cwd, input } = {}) {
-  const result = spawnSync(command, args, { cwd, encoding: "utf8", input });
+export function defaultExec(command, args, { cwd, input, env } = {}) {
+  const result = spawnSync(command, args, {
+    cwd,
+    encoding: "utf8",
+    input,
+    env: env === undefined ? undefined : { ...process.env, ...env },
+  });
   if (result.error) {
     throw new PipelineFailure("exec:spawn", `${command} did not start: ${result.error.message}`);
   }
   return { status: result.status ?? 1, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
+}
+
+/**
+ * Run one deterministic gate chain for the driver. A release-safety run
+ * writes its evidence under the gitignored docs/release-safety tree so it
+ * cannot dirty the release checkout; the stage output is inherited through
+ * the log lines and the failure names the gate and its exit code.
+ */
+export function defaultRunGateChain(p, kind) {
+  const commands = GATE_COMMANDS[kind];
+  if (commands === undefined) {
+    throw new PipelineFailure("gates:unknown-kind", `"${kind}" is not a known gate chain`);
+  }
+  const env =
+    kind === "full"
+      ? {
+          UAT_REPORT_DIR: join(p.root, "docs", "release-safety", "uat") + "/",
+          LIVE_SMOKE_REPORT: join(p.root, "docs", "release-safety", "live-smoke.md"),
+          OUT_DIR: join(p.root, "docs", "release-safety", "live-smoke"),
+        }
+      : undefined;
+  for (const command of commands) {
+    p.log(`  gate: ${command.name} (${command.command} ${command.args.join(" ")})`.trim());
+    const result = p.exec(command.command, command.args, { cwd: p.root, env });
+    if (result.status !== 0) {
+      const output = `${result.stderr ?? ""}\n${result.stdout ?? ""}`;
+      const stages = [...output.matchAll(/==> release-safety: ([^\n]+)/g)].map((match) => match[1].trim());
+      const stage = stages.length > 0 ? stages[stages.length - 1] : null;
+      return { ok: false, gate: command.name, code: result.status, stage };
+    }
+  }
+  return { ok: true, gate: null, code: 0, stage: null };
 }
 
 /**
@@ -113,6 +198,7 @@ export function createPipeline({
   remove = (path) => rmSync(path, { recursive: true, force: true }),
   fetchUrl = (url, init) => fetch(url, init),
   env = process.env,
+  runGates = defaultRunGateChain,
 } = {}) {
   return {
     root,
@@ -129,6 +215,7 @@ export function createPipeline({
     remove,
     fetchUrl,
     env,
+    runGates,
     state: {
       version: null,
       date: null,
@@ -136,6 +223,12 @@ export function createPipeline({
       changelog: null,
       finalizePlanned: false,
       repoUrl: null,
+      gatesGreen: false,
+      marketplace: null,
+      landBranch: null,
+      landTitle: null,
+      landBody: null,
+      abortCommit: null,
     },
   };
 }
@@ -321,7 +414,7 @@ export async function preflight(p) {
 
   const mergeHead = git(p, ["rev-parse", "--git-path", "MERGE_HEAD"]).stdout.trim();
   const mergeInFlight = mergeHead !== "" && p.exists(resolve(p.root, mergeHead));
-  report("no-merge-in-flight", !mergeInFlight, mergeInFlight ? "a merge is unresolved in this checkout; wait for it" : "");
+  report("no-merge-in-flight", !mergeInFlight, mergeInFlight ? "a merge is unresolved in this checkout; the preflight gate blocks until the checkout is clean" : "");
 
   const branch = git(p, ["rev-parse", "--abbrev-ref", "HEAD"]).stdout.trim();
   report(
@@ -394,6 +487,55 @@ export async function preflight(p) {
 
   p.log(failures.length === 0 ? "  preflight: ready to release" : `  preflight: ${failures.length} blocker(s)`);
   return { failures };
+}
+
+// ---------------------------------------------------------------------------
+// marketplace
+// ---------------------------------------------------------------------------
+
+async function readMarketplaceEntry(p, step) {
+  const url = p.env.MARKETPLACE_ENTRY_URL ?? MARKETPLACE_ENTRY_URL;
+  let response;
+  try {
+    response = await p.fetchUrl(url, { headers: { accept: "application/json" } });
+  } catch (error) {
+    throw new PipelineFailure(
+      `${step}:entry-unreachable`,
+      `${url} could not be fetched: ${error?.message ?? error}`,
+      "the marketplace range still needs its deterministic check before the release can proceed",
+    );
+  }
+  if (response === null || response === undefined || response.ok === false || response.status === 404) {
+    throw new PipelineFailure(
+      `${step}:entry-unreachable`,
+      `${url} answered ${response?.status ?? "no response"}`,
+    );
+  }
+  try {
+    return { url, entry: await response.json() };
+  } catch (error) {
+    throw new PipelineFailure(`${step}:entry-unreadable`, `${url} did not return JSON: ${error?.message ?? error}`);
+  }
+}
+
+/** Deterministic distribution check: the marketplace range must cover this version. */
+export async function marketplace(p) {
+  const version = plan.parseReleaseVersion(readPackageVersion(p)).version;
+  const url = p.env.MARKETPLACE_ENTRY_URL ?? MARKETPLACE_ENTRY_URL;
+  if (p.dryRun) {
+    p.log(`  plan: fetch ${url}`);
+    p.log(`  plan: check source.git.range covers ${version}`);
+    return { planned: true, version };
+  }
+  const { entry } = await readMarketplaceEntry(p, "marketplace");
+  const checked = plan.checkMarketplaceEntry({ entry, version });
+  if (checked.problems.length > 0) {
+    const first = checked.problems[0];
+    throw new PipelineFailure(first.reason, first.detail);
+  }
+  p.state.marketplace = { url, range: checked.range, version };
+  p.log(`  ok: marketplace source.git.range "${checked.range}" covers ${version}`);
+  return { version, range: checked.range };
 }
 
 // ---------------------------------------------------------------------------
@@ -479,16 +621,38 @@ export async function finalize(p) {
   p.state.changelog = changed.markdown;
   p.state.finalizePlanned = p.dryRun;
 
+  const currentBranch = git(p, ["rev-parse", "--abbrev-ref", "HEAD"]).stdout.trim();
+  const preCommit = git(p, ["rev-parse", "HEAD"]).stdout.trim();
+  const releaseBranch =
+    currentBranch === "dev" ? `bb/release-finalize-${parsed.version}` : currentBranch;
+  const createdBranch = currentBranch === "dev";
+
+  p.state.landBranch = releaseBranch;
+  p.state.landTitle = subject;
+  p.state.landBody = `Automated finalize commit for Focus Board ${parsed.version}. The deterministic release gate chain is green; merged by release-pipeline.`;
+
   if (p.dryRun) {
     p.log(`  plan: release ${parsed.version} on ${date}, commit subject "${subject}"`);
+    if (createdBranch) p.log(`  plan: git checkout -b ${releaseBranch}`);
     for (const [file, text] of Object.entries(next)) {
       p.log(`  plan: rewrite ${file} (${text.length} bytes)`);
     }
     p.log("  plan: regenerate lib/unreleased-changelog.generated.ts and lib/whats-new.generated.ts");
     p.log(`  plan: git add ${FINALIZE_PATHS.join(" ")}`);
     p.log(`  plan: git commit -m "${subject}"`);
-    p.log("  plan: the finalize commit rides its own PR; run pauses at the merge gate until it is on origin/dev");
-    return { planned: true, version: parsed.version, subject };
+    p.log("  plan: run stamp gates on the finalize commit, then push, open its PR, merge it on the green gate chain and fast-forward dev");
+    return { planned: true, version: parsed.version, subject, branch: releaseBranch };
+  }
+
+  if (createdBranch) {
+    const branchExists = git(p, ["show-ref", "--verify", "--quiet", `refs/heads/${releaseBranch}`]);
+    if (branchExists.status === 0) {
+      throw new PipelineFailure(
+        "finalize:branch-exists",
+        `branch ${releaseBranch} already exists; remove or resume it before finalizing ${parsed.version}`,
+      );
+    }
+    gitOrFail(p, "finalize", ["checkout", "-b", releaseBranch]);
   }
 
   for (const [file, text] of Object.entries(next)) writeRepoFile(p, file, text);
@@ -503,10 +667,16 @@ export async function finalize(p) {
   }
   gitOrFail(p, "finalize", ["add", ...FINALIZE_PATHS]);
   gitOrFail(p, "finalize", ["commit", "-m", subject]);
+  p.state.abortCommit = {
+    branch: releaseBranch,
+    baseBranch: "dev",
+    created: createdBranch,
+    preCommit,
+    pushed: false,
+  };
   const head = git(p, ["rev-parse", "--short", "HEAD"]).stdout.trim();
   p.log(`  done: ${subject} (${head})`);
-  p.log("  next: open the PR for this commit, merge it, then resume with `run --from tag`");
-  return { version: parsed.version, subject, commit: head };
+  return { version: parsed.version, subject, commit: head, branch: releaseBranch };
 }
 
 // ---------------------------------------------------------------------------
@@ -591,7 +761,7 @@ async function planTag(p) {
       throw new PipelineFailure(
         "tag:finalize-not-merged",
         `the finalize commit ${target.slice(0, 12)} is not on origin/dev, so main cannot fast-forward to it`,
-        "open the finalize commit's PR, merge it, and resume with `run --from tag`",
+        "the finalize PR was not merged; a green release-pipeline run merges it automatically before reaching tag",
       );
     }
     const fastForward = git(p, ["merge-base", "--is-ancestor", "origin/main", target]);
@@ -926,19 +1096,45 @@ export async function rearm(p) {
     throw asFailure("re-arm", error);
   }
   const subject = `Re-arm dev at ${next} after the ${current} release`;
+  const currentBranch = git(p, ["rev-parse", "--abbrev-ref", "HEAD"]).stdout.trim();
+  const preCommit = git(p, ["rev-parse", "HEAD"]).stdout.trim();
+  const rearmBranch = currentBranch === "dev" ? `bb/re-arm-${next}` : currentBranch;
+  const createdBranch = currentBranch === "dev";
+  p.state.landBranch = rearmBranch;
+  p.state.landTitle = subject;
+  p.state.landBody = `Automated re-arm commit after the ${current} release. The deterministic stamp gate chain is green; merged by release-pipeline.`;
 
   if (p.dryRun) {
+    if (createdBranch) p.log(`  plan: git checkout -b ${rearmBranch}`);
     for (const [file, text] of Object.entries(nextFiles)) p.log(`  plan: rewrite ${file} (${text.length} bytes)`);
     p.log(`  plan: git commit -m "${subject}"`);
-    p.log("  plan: the re-arm commit rides its own PR; run reports a gate until origin/dev reads a -dev version");
-    return { planned: true, version: next };
+    p.log("  plan: run stamp gates on the re-arm commit, then push, open its PR, merge it on the green gate chain and fast-forward dev");
+    return { planned: true, version: next, branch: rearmBranch };
+  }
+
+  if (createdBranch) {
+    const branchExists = git(p, ["show-ref", "--verify", "--quiet", `refs/heads/${rearmBranch}`]);
+    if (branchExists.status === 0) {
+      throw new PipelineFailure(
+        "re-arm:branch-exists",
+        `branch ${rearmBranch} already exists; remove or resume it before re-arming`,
+      );
+    }
+    gitOrFail(p, "re-arm", ["checkout", "-b", rearmBranch]);
   }
 
   for (const [file, text] of Object.entries(nextFiles)) writeRepoFile(p, file, text);
   gitOrFail(p, "re-arm", ["add", ...Object.keys(nextFiles)]);
   gitOrFail(p, "re-arm", ["commit", "-m", subject]);
+  p.state.abortCommit = {
+    branch: rearmBranch,
+    baseBranch: "dev",
+    created: createdBranch,
+    preCommit,
+    pushed: false,
+  };
   p.log(`  done: ${subject}`);
-  return { version: next, subject };
+  return { version: next, subject, branch: rearmBranch };
 }
 
 // ---------------------------------------------------------------------------
@@ -960,9 +1156,9 @@ function releaseUnderVerify(p) {
 
 /**
  * Post-release checks: the page exists with the right title and body shape,
- * every asset answers, main is the tag's commit, and dev is re-armed. A
- * re-arm commit that is authored but not merged yet is a gate, not a
- * failure, because it is the one outstanding human step at that point.
+ * every asset answers, the tag is on origin, main is the tag's commit, the
+ * marketplace range covers the version, and dev is re-armed. Every problem is
+ * a red failure: there is no waiting or operator step in this step.
  */
 export async function verify(p) {
   const version = releaseUnderVerify(p);
@@ -976,8 +1172,9 @@ export async function verify(p) {
     p.log(`  plan: gh release view ${tagName} --json body — title "Focus Board ${version}", compare link last`);
     p.log(`  plan: every bullet of the [${version}] section is present in the body`);
     p.log("  plan: HEAD each asset URL and require 200");
-    p.log(`  plan: git ls-remote origin refs/heads/main == ${tagName}^{commit}`);
-    p.log("  plan: git show origin/dev:package.json carries a -dev version (else a re-arm gate)");
+    p.log(`  plan: git ls-remote origin refs/tags/${tagName} and refs/heads/main == ${tagName}^{commit}`);
+    p.log(`  plan: marketplace source.git.range covers ${version}`);
+    p.log("  plan: git show origin/dev:package.json carries a -dev version");
     return { problems, gates };
   }
 
@@ -1023,10 +1220,27 @@ export async function verify(p) {
     }
   }
 
+  const remoteTag = git(p, ["ls-remote", "--tags", "origin", `refs/tags/${tagName}`]).stdout.trim();
+  if (remoteTag === "") {
+    fail("verify:tag-missing", `${tagName} is not on origin`);
+  }
   const tagCommit = git(p, ["rev-parse", `${tagName}^{commit}`]).stdout.trim();
   const remoteMain = git(p, ["ls-remote", "origin", "refs/heads/main"]).stdout.trim().split(/\s+/)[0] ?? "";
   if (remoteMain !== tagCommit) {
     fail("verify:main-not-tag", `origin/main is ${remoteMain.slice(0, 12) || "(absent)"}, the tag is ${tagCommit.slice(0, 12)}`);
+  }
+
+  try {
+    const url = p.state.marketplace?.url ?? p.env.MARKETPLACE_ENTRY_URL ?? MARKETPLACE_ENTRY_URL;
+    const response = await p.fetchUrl(url, { headers: { accept: "application/json" } });
+    if (response === null || response === undefined || response.ok === false || response.status === 404) {
+      fail("marketplace:entry-unreachable", `${url} answered ${response?.status ?? "no response"}`);
+    } else {
+      const checked = plan.checkMarketplaceEntry({ entry: await response.json(), version });
+      for (const problem of checked.problems) fail(problem.reason, problem.detail);
+    }
+  } catch (error) {
+    fail("marketplace:entry-unreachable", `the marketplace entry could not be read: ${error?.message ?? error}`);
   }
 
   git(p, ["fetch", "origin", "--quiet"]);
@@ -1041,22 +1255,192 @@ export async function verify(p) {
       fail("verify:dev-unreadable", `origin/dev:package.json does not parse: ${error.message}`);
     }
     if (devVersion !== null && plan.parseReleaseVersion(devVersion).prerelease === null) {
-      const headVersion = readPackageVersion(p);
-      if (plan.parseReleaseVersion(headVersion).prerelease !== null) {
-        gates.push({
-          name: "verify:re-arm-pending",
-          detail: `origin/dev still reads ${devVersion}; the re-arm commit (${headVersion}) is on this branch awaiting its PR`,
-        });
-      } else {
-        fail("verify:dev-not-rearmed", `origin/dev reads ${devVersion} and this tree reads ${headVersion}; dev must carry the next -dev`);
-      }
+      fail("verify:dev-not-rearmed", `origin/dev reads ${devVersion}; dev must carry the next -dev after the release`);
     }
   }
 
   p.log(problems.length === 0 ? `  verified: ${tagName}` : `  ${problems.length} problem(s) with ${tagName}`);
   for (const problem of problems) p.warn(`  ${problem.reason}: ${problem.detail}`);
-  for (const gate of gates) p.log(`  gate: ${gate.name} — ${gate.detail}`);
   return { problems, gates };
+}
+
+// ---------------------------------------------------------------------------
+// gates
+// ---------------------------------------------------------------------------
+
+/**
+ * Run one deterministic gate chain. A red chain throws a named failure with
+ * the gate and exit code; it never returns a "waiting" or escalation state.
+ */
+export async function runGateChain(p, step, kind) {
+  if (p.dryRun) {
+    p.log(`  plan: run ${kind} deterministic gate chain:`);
+    for (const command of GATE_COMMANDS[kind] ?? []) {
+      p.log(`  plan:   ${command.name}: ${command.command} ${command.args.join(" ")}`);
+    }
+    return { planned: true };
+  }
+  const result = await p.runGates(p, kind);
+  if (result?.ok !== true) {
+    const gate = result?.gate ?? kind;
+    const code = result?.code ?? 1;
+    const stage = result?.stage ? ` at stage "${result.stage}"` : "";
+    throw new PipelineFailure(
+      `${step}:gate`,
+      `gate "${gate}" exited ${code}${stage}; the red gate blocks this release cleanly`,
+      "fix the cause in a normal landing and rerun; a green deterministic gate chain is the only merge authority",
+    );
+  }
+  if (kind === "full") {
+    p.state.gatesGreen = true;
+    // The green deterministic chain is the complete authority, including the
+    // irreversible tag push this run now performs; a standalone `tag`
+    // subcommand still asks for its own explicit --yes.
+    p.yes = true;
+  }
+  p.log(`  ok: ${kind} deterministic gate chain green`);
+  return { ok: true };
+}
+
+export async function gates(p) {
+  await runGateChain(p, "gates", "full");
+  return {};
+}
+
+// ---------------------------------------------------------------------------
+// land (automatic PR push, create, merge on the green gate chain)
+// ---------------------------------------------------------------------------
+
+/** Put the checkout back on clean dev if a stamp gate went red before any push. */
+function discardAbortableCommit(p) {
+  const pending = p.state.abortCommit;
+  if (pending === null || pending === undefined || pending.pushed) return;
+  if (pending.created) {
+    git(p, ["checkout", pending.baseBranch]);
+    git(p, ["branch", "-D", pending.branch]);
+  } else if (pending.preCommit) {
+    git(p, ["reset", "--hard", pending.preCommit]);
+  }
+  p.state.abortCommit = null;
+}
+
+/**
+ * Land the current release branch through its PR automatically. The green
+ * deterministic chain has already authorized the merge: push the branch (no
+ * force), create or reuse the PR, merge with a merge commit, verify the
+ * commit is on origin/dev, delete the merged head branch, and fast-forward
+ * the main checkout's dev branch. Every failure is a named red gate.
+ */
+export async function landPullRequest(p, { step, base = "dev" } = {}) {
+  const branch =
+    p.dryRun && p.state.landBranch !== null
+      ? p.state.landBranch
+      : git(p, ["rev-parse", "--abbrev-ref", "HEAD"]).stdout.trim();
+  const title = p.state.landTitle ?? `Release pipeline: ${step}`;
+  const body = p.state.landBody ?? "Automated release-pipeline commit.";
+
+  if (p.dryRun) {
+    p.log(`  plan: git push -u origin ${branch}`);
+    p.log(`  plan: gh pr create --base ${base} --head ${branch} --title "${title}" --body <body>`);
+    p.log("  plan: gh pr merge <pr> --merge (authorized by the green deterministic gate chain)");
+    p.log(`  plan: git push origin --delete ${branch}; git checkout ${base}; git merge --ff-only origin/dev`);
+    return { planned: true, branch };
+  }
+
+  if (branch === base || branch === "main") {
+    throw new PipelineFailure(
+      `${step}:not-on-branch`,
+      `the ${step} commit is on ${branch}, not its own branch, so no PR can carry it`,
+    );
+  }
+
+  const pushed = git(p, ["push", "-u", "origin", branch]);
+  if (pushed.status !== 0) {
+    throw new PipelineFailure(
+      `${step}:push`,
+      `git push -u origin ${branch} exited ${pushed.status}: ${(pushed.stderr || pushed.stdout).trim().slice(0, 300)}`,
+    );
+  }
+  if (p.state.abortCommit !== null) p.state.abortCommit.pushed = true;
+
+  let prNumber = null;
+  const listed = p.exec(
+    "gh",
+    ["pr", "list", "--base", base, "--head", branch, "--state", "open", "--json", "number,url"],
+    { cwd: p.root },
+  );
+  if (listed.status !== 0) {
+    throw new PipelineFailure(
+      `${step}:gh`,
+      `gh pr list exited ${listed.status}: ${(listed.stderr || listed.stdout).trim().slice(0, 300)}`,
+    );
+  }
+  try {
+    const rows = JSON.parse(listed.stdout || "[]");
+    if (Array.isArray(rows) && rows.length > 0 && typeof rows[0].number === "number") {
+      prNumber = rows[0].number;
+    }
+  } catch {
+    throw new PipelineFailure(`${step}:gh-json`, `gh pr list returned unparseable JSON: ${listed.stdout.slice(0, 200)}`);
+  }
+  if (prNumber === null) {
+    const created = gh(p, step, [
+      "pr",
+      "create",
+      "--base",
+      base,
+      "--head",
+      branch,
+      "--title",
+      title,
+      "--body",
+      body,
+    ]);
+    const match = /\/pull\/(\d+)\b/.exec(created.stdout.trim());
+    if (match === null) {
+      throw new PipelineFailure(
+        `${step}:pr-number`,
+        `gh pr create printed no pull request number: ${created.stdout.trim().slice(0, 200)}`,
+      );
+    }
+    prNumber = Number(match[1]);
+  }
+
+  gh(p, step, ["pr", "merge", String(prNumber), "--merge"]);
+  const viewed = gh(p, step, ["pr", "view", String(prNumber), "--json", "state,mergeCommit"]);
+  let state = null;
+  try {
+    state = JSON.parse(viewed.stdout).state ?? null;
+  } catch (error) {
+    throw new PipelineFailure(`${step}:gh-json`, `gh pr view returned unparseable JSON: ${error.message}`);
+  }
+  if (state !== "MERGED") {
+    throw new PipelineFailure(
+      `${step}:pr-not-merged`,
+      `PR #${prNumber} state is ${state ?? "unknown"} after gh pr merge --merge`,
+    );
+  }
+
+  gitOrFail(p, step, ["fetch", "origin", "--quiet"]);
+  const head = gitOrFail(p, step, ["rev-parse", "HEAD"]).stdout.trim();
+  if (git(p, ["merge-base", "--is-ancestor", head, "origin/dev"]).status !== 0) {
+    throw new PipelineFailure(
+      `${step}:merge-not-on-dev`,
+      `the merged PR #${prNumber} did not put ${head.slice(0, 12)} on origin/dev`,
+    );
+  }
+  gitOrFail(p, step, ["push", "origin", "--delete", branch]);
+
+  if (branch !== base) {
+    gitOrFail(p, step, ["checkout", base]);
+  }
+  gitOrFail(p, step, ["merge", "--ff-only", "origin/dev"]);
+  if (branch !== base) {
+    git(p, ["branch", "-d", branch]);
+  }
+  p.state.abortCommit = null;
+  p.log(`  done: PR #${prNumber} merged into ${base} (${head.slice(0, 12)}), dev fast-forwarded`);
+  return { pr: prNumber, branch, merge: head };
 }
 
 // ---------------------------------------------------------------------------
@@ -1065,6 +1449,8 @@ export async function verify(p) {
 
 const STEPS = {
   preflight,
+  marketplace,
+  gates,
   finalize,
   tag,
   publish,
@@ -1074,10 +1460,11 @@ const STEPS = {
 };
 
 /**
- * The whole chain, stopping at the first failure with the step named. The
- * finalize commit and the re-arm commit each land through a pull request, so
- * `run` pauses at those seams instead of failing: it prints the gate and the
- * resume command, and exits 0. Resuming starts at `--from tag`.
+ * The whole chain, stopping at the first failure with the step named. There
+ * is no operator pause: the deterministic gate chains authorize the driver
+ * to push and merge the finalize and re-arm PRs itself. A red gate fails the
+ * run cleanly with `release-pipeline:<step>:gate` naming the gate and exit
+ * code.
  */
 export async function run(p, { from = null, to = null } = {}) {
   const start = from === null ? 0 : STEP_NAMES.indexOf(from);
@@ -1094,6 +1481,20 @@ export async function run(p, { from = null, to = null } = {}) {
 
   const failures = [];
   const gates = [];
+  const gatesIndex = STEP_NAMES.indexOf("gates");
+
+  if (!p.dryRun && start > gatesIndex && !p.state.gatesGreen) {
+    p.log("\n==> release-pipeline: gates (resume check)");
+    try {
+      await runGateChain(p, "gates", "full");
+    } catch (error) {
+      const failure = asFailure("gates", error);
+      failures.push({ step: "gates", failure });
+      p.warn(`  failed: release-pipeline:${qualify("gates", failure)}: ${failure.detail}`);
+      if (failure.hint) p.warn(`  hint: ${failure.hint}`);
+      return { failures, gates };
+    }
+  }
 
   for (const name of STEP_NAMES.slice(start, end + 1)) {
     p.log(`\n==> release-pipeline: ${name}`);
@@ -1107,35 +1508,17 @@ export async function run(p, { from = null, to = null } = {}) {
         });
         return { failures, gates };
       }
+      if (name === "finalize" || name === "re-arm") {
+        await runGateChain(p, name, "stamp");
+        await landPullRequest(p, { step: name });
+      }
     } catch (error) {
       const failure = asFailure(name, error);
-      if (name === "tag" && failure.reason === "tag:finalize-not-merged" && !p.dryRun) {
-        gates.push({ name: "run:await-finalize-merge", detail: failure.detail });
-        p.log(`  paused: ${failure.detail}`);
-        p.log("  resume: node scripts/release-pipeline.mjs run --from tag");
-        return { paused: "run:await-finalize-merge", failures, gates };
-      }
+      if (p.state.abortCommit !== null && !p.dryRun) discardAbortableCommit(p);
       failures.push({ step: name, failure });
       p.warn(`  failed: release-pipeline:${qualify(name, failure)}: ${failure.detail}`);
       if (failure.hint) p.warn(`  hint: ${failure.hint}`);
       return { failures, gates };
-    }
-
-    // The finalize commit lands through a PR: pause until it is on dev rather
-    // than tagging a commit nobody else can see.
-    if (name === "finalize" && !p.dryRun) {
-      git(p, ["fetch", "origin", "--quiet"]);
-      const head = git(p, ["rev-parse", "HEAD"]).stdout.trim();
-      if (git(p, ["merge-base", "--is-ancestor", head, "origin/dev"]).status !== 0) {
-        const gate = {
-          name: "run:await-finalize-merge",
-          detail: `the finalize commit ${head.slice(0, 12)} is on this branch, not on origin/dev`,
-        };
-        gates.push(gate);
-        p.log(`  paused: ${gate.detail}`);
-        p.log("  resume: node scripts/release-pipeline.mjs run --from tag");
-        return { paused: gate.name, failures, gates };
-      }
     }
   }
 
@@ -1151,20 +1534,22 @@ const USAGE = `release-pipeline — the deterministic half of a Focus Board rele
   node scripts/release-pipeline.mjs <command> [options]
 
 Commands
-  preflight      refuse to start unless the tree, version, changelog and signing config can carry a release
-  finalize       the finalize commit on the dev lineage (strip -dev, rename [Unreleased], regenerate, commit)
+  preflight      refuse to start unless the tree, version, changelog, marketplace range and signing config can carry a release
+  marketplace    deterministic check: the marketplace source.git.range covers the release version
+  gates          run the full deterministic release-safety gate chain (tests, typecheck, build, gates, UAT, live smoke, shots)
+  finalize       finalize commit on its own branch, stamp gates, push, open and merge its PR, fast-forward dev
   tag            fast-forward main in a temporary worktree, sign and push the tag (needs --yes)
   publish        create the GitHub Release: title, the section verbatim, the compare link
   upload-demos   upload the storyboard manifest's gifs and embed each caption under its bullet
-  re-arm         the dev-only prep commit bumping to the next -dev
-  verify         check the page, its assets, main's tip and dev's re-arm
-  run            preflight → finalize → (merge gate) → tag → publish → upload-demos → re-arm → verify
+  re-arm         dev-only prep commit on its own branch, stamp gates, push, open and merge its PR, fast-forward dev
+  verify         check the page, its assets, the tag, marketplace range, main's tip and dev's re-arm
+  run            preflight → marketplace → gates → finalize (+auto PR land) → tag → publish → upload-demos → re-arm (+auto PR land) → verify
 
 Options
   --dry-run      print the planned actions and validate inputs; write, tag, push and publish nothing
   --yes          confirm the irreversible tag push (tag step only)
   --bump <kind>  next candidate bump: patch (default) or minor
-  --from <step>  start run at a step (resume with "tag" after the finalize PR merges)
+  --from <step>  start run at a step (a resume re-runs the full gate chain before any later step)
   --to <step>    stop run after a step
   --root <path>  operate on another checkout (defaults to this repo)
   --version <v>  the release being verified (verify only; defaults to the running state or the last tag)
@@ -1237,8 +1622,7 @@ export async function main(argv) {
         return 1;
       }
       for (const gate of outcome.gates) p.log(`gate: ${gate.name} — ${gate.detail}`);
-      if (outcome.paused) p.log(`release-pipeline: paused at ${outcome.paused}`);
-      else p.log(`\nrelease-pipeline: ${options.command} complete${options.dryRun ? " (dry run)" : ""}`);
+      p.log(`\nrelease-pipeline: ${options.command} complete${options.dryRun ? " (dry run)" : ""}`);
       return 0;
     }
 
