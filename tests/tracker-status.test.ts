@@ -72,6 +72,17 @@ describe("readGitHubStatuses", () => {
     expect(readGitHubStatuses(join(dir, "nope.db"), "owner/repo", [42])).toEqual({});
   });
 
+  it("returns empty for a missing cache directory and warns instead of failing silently", () => {
+    // better-sqlite3 13 throws a TypeError (not SqliteError) when the
+    // directory itself is absent; the reader must still degrade to empty.
+    const warnings: Array<[string, unknown]> = [];
+    const result = readGitHubStatuses(join(dir, "nope", "x.db"), "owner/repo", [42], {
+      warn: (message, error) => warnings.push([message, error]),
+    });
+    expect(result).toEqual({});
+    expect(warnings).toHaveLength(1);
+  });
+
   it("returns empty and does not throw for a DB without the items table", () => {
     const path = join(dir, `wrong-${Math.random().toString(36).slice(2)}.db`);
     new Database(path).close();
