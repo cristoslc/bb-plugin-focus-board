@@ -37,6 +37,10 @@ bb's own Git plugin shows how a dialog rides along. It registers a header action
 - `0.6.150` declares `experimental_threadAction<Data = undefined>(registration: PluginThreadActionRegistration<Data>)` and no longer declares the old slot. Latest published is `0.6.329` (measured 2026-12-20), same shape.
 - The host is not the gate. bb 0.51.0's frontend keeps the new slot, and its bundled Git, thread-list and push-notifications plugins already register actions through it.
 
+### The pin freezes the whole lockfile (measured 2026-12-25, npm 12.2.2)
+
+While the pin holds, no npm command moves `package-lock.json`. Any re-resolution (`npm install <pkg>`, `npm update <pkg>`, or a manifest-driven bump) fails ERESOLVE on the SDK's `peerOptional @types/better-sqlite3 ^7.6.12` against the root's `^9.0.0` (landed with the v13 better-sqlite3 wave, PR #594), and `--legacy-peer-deps` re-resolves by pruning roughly a thousand peer-lockfile lines, which is not a named-set diff. Range-safe bumps land as a surgical single-entry lockfile edit (version, resolved URL and integrity taken from the registry, dependency set unchanged) validated by a clean `npm ci` and the gate chain; cron-parser `5.12.0` (PR #595) landed that way. A breaking bump whose dependency tree changes needs this migration to land first.
+
 So the warning stays until the upgrade lands. Bumping to `0.6.237` and running the typecheck, measured 2026-12-07, breaks six things in three files:
 
 - `experimental_useSidebarThreadActions` is no longer exported (`app.tsx:6`).
