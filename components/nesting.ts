@@ -9,6 +9,7 @@ import type {
 } from "./grouping";
 import {
   NO_GROUP_BUCKET,
+  THREAD_STATE_LABELS,
   buildColumns,
   columnFor,
   derivedCompare,
@@ -693,6 +694,18 @@ export function flatNestReason(
  */
 const DRIVE_STATE_ORDER: readonly ThreadState[] = ["attention", "working", "unread"];
 
+/**
+ * How long a family whose child just finished unread holds the Working lane
+ * while that child's completion report reaches its parent. Measured from bb's
+ * thread history (7 days, 251 child turn-completions followed by a parent turn
+ * inside 12s): 193 parent turns started within 2.5s (min gap 2.03s, mode
+ * ~2.04s), 225 inside 4s, and 246 inside 5s. The window anchors once at the
+ * child's `updatedAt` (which equals its turn/completed stamp), so repeated
+ * board builds never extend it and a report that never follows lands the
+ * Unread lane at expiry.
+ */
+export const FAMILY_LANE_SETTLE_MS = 5_000;
+
 function driveStateRank(state: ThreadState): number {
   const index = DRIVE_STATE_ORDER.indexOf(state);
   return index === -1 ? Number.MAX_SAFE_INTEGER : index;
@@ -838,15 +851,20 @@ export function familyColumnOverrides(
   for (const rootId of familyIndex.rootIds) {
     const root = byId.get(rootId);
     if (root === undefined || root.isArchived || doneIds.has(rootId)) continue;
-    const best = bestFamilyDriver(
+    const drive = familyDriveMembers(
       rootId,
       byId,
       familyIndex,
       doneIds,
-      groupBy,
       errorAcks,
       { groupBy, groupContext: context },
     );
+    let best: PluginSidebarThread | undefined;
+    for (const member of drive) {
+      if (best === undefined || driveElevates(member, best, groupBy, errorAcks)) {
+        best = member;
+      }
+    }
     if (best === undefined) continue;
     // Under the status grouping an all-idle drive set names no lane (idle
     // ranks below every state that can demand a column move): the family
@@ -854,28 +872,28 @@ export function familyColumnOverrides(
     if (groupBy === "status" && driveStateRank(threadState(best, errorAcks)) === Number.MAX_SAFE_INTEGER) {
       continue;
     }
-    overrides.set(rootId, columnFor(best, groupBy, context, now, errorAcks));
+    const natural = columnFor(best, groupBy, context, now, errorAcks);
+    // A child that just finished unread is waiting on its completion report
+    // (measured at ~2.04s, most inside 5s): hold the family in Working instead
+    // of dropping it to Unread and bouncing back when the parent wakes. The
+    // hold is anchored at the child's finish stamp, per family, and applies
+    // only to an unread natural lane; attention or a working parent outranks it.
+    if (
+      groupBy === "status" &&
+      natural.id === "unread" &&
+      drive.some(
+        (member) =>
+          member.id !== rootId &&
+          threadState(member, errorAcks) === "unread" &&
+          now - member.updatedAt < FAMILY_LANE_SETTLE_MS,
+      )
+    ) {
+      overrides.set(rootId, { id: "working", label: THREAD_STATE_LABELS.working });
+      continue;
+    }
+    overrides.set(rootId, natural);
   }
   return overrides;
-}
-
-/** The drive-set member that carries the family's lane under `groupBy`. */
-function bestFamilyDriver(
-  rootId: string,
-  byId: ReadonlyMap<string, PluginSidebarThread>,
-  familyIndex: FamilyIndex,
-  doneIds: ReadonlySet<string>,
-  groupBy: GroupBy,
-  errorAcks: ReadonlySet<string> = new Set<string>(),
-  groupScope?: GroupDriveScope,
-): PluginSidebarThread | undefined {
-  let best: PluginSidebarThread | undefined;
-  for (const member of familyDriveMembers(rootId, byId, familyIndex, doneIds, errorAcks, groupScope)) {
-    if (best === undefined || driveElevates(member, best, groupBy, errorAcks)) {
-      best = member;
-    }
-  }
-  return best;
 }
 
 /**

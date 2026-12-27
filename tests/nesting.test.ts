@@ -9,12 +9,14 @@ import {
   type GroupingContext,
 } from "../components/grouping";
 import {
+  FAMILY_LANE_SETTLE_MS,
   assembleBoard,
   buildFamilyIndex,
   familyColumnOverrides,
   familyRootIdOf,
   filterFamilies,
   filterIndividually,
+  matchedThreadCount,
   nestUnderParents,
 } from "../components/nesting";
 import { pinnedAttentionIds } from "../components/nesting";
@@ -1325,6 +1327,197 @@ describe("assembleBoard — the Pinned lane's attention lift (a pinned card's OW
     const attention = thread({ id: "a", hasPendingInteraction: true });
     const columns: BoardColumn[] = [{ id: "attention", label: "Needs you", threads: [attention] }];
     expect(pinnedAttentionIds(columns).size).toBe(0);
+  });
+});
+
+describe("family lane settle window (child finish -> parent report)", () => {
+  const finishedChild = (overrides: Partial<PluginSidebarThread> = {}) =>
+    thread({
+      id: "c",
+      parentThreadId: "p",
+      isUnread: true,
+      updatedAt: NOW - 1000,
+      ...overrides,
+    });
+
+  it("holds the family in Working while a just-finished child waits on its report", () => {
+    const parent = thread({ id: "p", updatedAt: NOW - 2 * DAY });
+    const child = finishedChild();
+    const result = assembleBoard([parent, child], "status", CONTEXT, new Map(), new Set(), NOW);
+    expect(idsIn(result.columns, "working")).toEqual(["p"]);
+    expect(idsIn(result.columns, "unread")).toEqual([]);
+    expect(ids(result.nestedChildrenByParent.get("p") ?? [])).toEqual(["c"]);
+  });
+
+  it("keeps Working when the parent's report lands inside the window with no Unread flash", () => {
+    const parentIdle = thread({ id: "p", updatedAt: NOW - 2 * DAY });
+    const child = finishedChild();
+    const before = assembleBoard([parentIdle, child], "status", CONTEXT, new Map(), new Set(), NOW);
+    expect(idsIn(before.columns, "working")).toEqual(["p"]);
+    expect(idsIn(before.columns, "unread")).toEqual([]);
+
+    const reportAt = NOW + 2_100;
+    const parentWorking = thread({ id: "p", status: "active", updatedAt: reportAt });
+    const after = assembleBoard(
+      [parentWorking, child],
+      "status",
+      CONTEXT,
+      new Map(),
+      new Set(),
+      reportAt,
+    );
+    expect(idsIn(after.columns, "working")).toEqual(["p"]);
+    expect(idsIn(after.columns, "unread")).toEqual([]);
+  });
+
+  it("anchors the hold at the child's finish stamp: repeated builds fire once and never extend it", () => {
+    const parent = thread({ id: "p", updatedAt: NOW - 2 * DAY });
+    const child = finishedChild({ updatedAt: NOW });
+    for (const elapsed of [0, 1000, FAMILY_LANE_SETTLE_MS - 1]) {
+      const result = assembleBoard(
+        [parent, child],
+        "status",
+        CONTEXT,
+        new Map(),
+        new Set(),
+        NOW + elapsed,
+      );
+      expect(idsIn(result.columns, "working")).toEqual(["p"]);
+    }
+    const expired = assembleBoard(
+      [parent, child],
+      "status",
+      CONTEXT,
+      new Map(),
+      new Set(),
+      NOW + FAMILY_LANE_SETTLE_MS,
+    );
+    expect(idsIn(expired.columns, "working")).toEqual([]);
+    expect(idsIn(expired.columns, "unread")).toEqual(["p"]);
+  });
+
+  it("lands Unread when no report follows and never re-arms on later builds", () => {
+    const parent = thread({ id: "p", updatedAt: NOW - 2 * DAY });
+    const child = finishedChild({ updatedAt: NOW });
+    const afterExpiry = assembleBoard(
+      [parent, child],
+      "status",
+      CONTEXT,
+      new Map(),
+      new Set(),
+      NOW + FAMILY_LANE_SETTLE_MS + 10_000,
+    );
+    expect(idsIn(afterExpiry.columns, "unread")).toEqual(["p"]);
+    expect(idsIn(afterExpiry.columns, "working")).toEqual([]);
+    const later = assembleBoard(
+      [parent, child],
+      "status",
+      CONTEXT,
+      new Map(),
+      new Set(),
+      NOW + FAMILY_LANE_SETTLE_MS + 60_000,
+    );
+    expect(idsIn(later.columns, "unread")).toEqual(["p"]);
+  });
+
+  it("does not hold an old unread child whose finish is past the window", () => {
+    const parent = thread({ id: "p", updatedAt: NOW - 2 * DAY });
+    const child = finishedChild({ updatedAt: NOW - FAMILY_LANE_SETTLE_MS - 1 });
+    const result = assembleBoard([parent, child], "status", CONTEXT, new Map(), new Set(), NOW);
+    expect(idsIn(result.columns, "unread")).toEqual(["p"]);
+    expect(idsIn(result.columns, "working")).toEqual([]);
+  });
+
+  it("does not hold a lone fresh unread root with no child finish", () => {
+    const root = thread({ id: "p", isUnread: true, updatedAt: NOW - 1000 });
+    const result = assembleBoard([root], "status", CONTEXT, new Map(), new Set(), NOW);
+    expect(idsIn(result.columns, "unread")).toEqual(["p"]);
+    expect(idsIn(result.columns, "working")).toEqual([]);
+  });
+
+  it("applies per family, not globally", () => {
+    const parentA = thread({ id: "pa", updatedAt: NOW - 2 * DAY });
+    const childA = finishedChild({ id: "ca", parentThreadId: "pa", updatedAt: NOW - 1000 });
+    const parentB = thread({ id: "pb", updatedAt: NOW - 2 * DAY });
+    const childB = finishedChild({ id: "cb", parentThreadId: "pb", updatedAt: NOW - 3 * DAY });
+    const result = assembleBoard(
+      [parentA, childA, parentB, childB],
+      "status",
+      CONTEXT,
+      new Map(),
+      new Set(),
+      NOW,
+    );
+    expect(idsIn(result.columns, "working")).toEqual(["pa"]);
+    expect(idsIn(result.columns, "unread")).toEqual(["pb"]);
+  });
+
+  it("lets attention outrank the hold", () => {
+    const parentAttention = thread({
+      id: "p",
+      hasPendingInteraction: true,
+      updatedAt: NOW - 1000,
+    });
+    const child = finishedChild({ updatedAt: NOW - 500 });
+    const attention = assembleBoard(
+      [parentAttention, child],
+      "status",
+      CONTEXT,
+      new Map(),
+      new Set(),
+      NOW,
+    );
+    expect(idsIn(attention.columns, "attention")).toEqual(["p"]);
+  });
+
+  it("keeps state-filter matching, dimmed context, and matched counts on raw thread states", () => {
+    const parent = thread({ id: "p", updatedAt: NOW - 2 * DAY });
+    const child = finishedChild({ updatedAt: NOW - 1000 });
+    const threads = [parent, child];
+    const index = buildFamilyIndex(threads);
+
+    const unreadFilter: FilterState = {
+      projects: new Set(),
+      providers: new Set(),
+      states: new Set(["unread"]),
+    };
+    const unread = filterFamilies(
+      threads,
+      index,
+      unreadFilter,
+      "",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      NOW,
+    );
+    expect(unread.kept.map((t) => t.id)).toEqual(["p", "c"]);
+    expect([...unread.dimmedIds]).toEqual(["p"]);
+    expect(matchedThreadCount(unread.kept, unread.dimmedIds)).toBe(1);
+
+    const workingFilter: FilterState = {
+      projects: new Set(),
+      providers: new Set(),
+      states: new Set(["working"]),
+    };
+    const working = filterFamilies(
+      threads,
+      index,
+      workingFilter,
+      "",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      NOW,
+    );
+    expect(working.kept).toEqual([]);
+    expect(matchedThreadCount(working.kept, working.dimmedIds)).toBe(0);
+
+    const board = assembleBoard(threads, "status", CONTEXT, new Map(), new Set(), NOW);
+    expect(idsIn(board.columns, "working")).toEqual(["p"]);
+    expect(ids(board.nestedChildrenByParent.get("p") ?? [])).toEqual(["c"]);
   });
 });
 
