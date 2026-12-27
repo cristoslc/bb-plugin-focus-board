@@ -58,7 +58,7 @@ function workingChild(): PluginSidebarThread {
 }
 
 /** thr_pbbcsgytvh: the unread child (latestAttentionAt past lastReadAt). */
-function unreadChild(): PluginSidebarThread {
+function unreadChild(overrides: Partial<PluginSidebarThread> = {}): PluginSidebarThread {
   return thread({
     id: "thr_pbbcsgytvh",
     displayTitle: "Review: Decisions journey, workflow, and UX",
@@ -69,6 +69,7 @@ function unreadChild(): PluginSidebarThread {
     updatedAt: 1_794_116_650_680,
     lastReadAt: 1_794_114_998_161,
     latestAttentionAt: 1_794_116_240_326,
+    ...overrides,
   });
 }
 
@@ -116,6 +117,26 @@ describe("a working family with a working and an unread child", () => {
 
   it("an idle orchestrator with the same unread child still lifts to the Unread lane", () => {
     renderBoard([orchestrator({ status: "idle" }), unreadChild()]);
+    expect(cardsIn("unread")).toEqual(["thr_nusa59caqp", "thr_pbbcsgytvh"]);
+    expect(cardsIn("working")).toEqual([]);
+  });
+});
+
+describe("a child that just finished unread and its family settle window", () => {
+  it("keeps the family card in Working while the report window is open", () => {
+    renderBoard([
+      orchestrator({ status: "idle" }),
+      unreadChild({ updatedAt: NOW - 1000 }),
+    ]);
+    expect(cardsIn("working")).toEqual(["thr_nusa59caqp", "thr_pbbcsgytvh"]);
+    expect(cardsIn("unread")).toEqual([]);
+  });
+
+  it("lands the family in Unread once the window expires with no report", () => {
+    renderBoard([
+      orchestrator({ status: "idle" }),
+      unreadChild({ updatedAt: NOW - 6000 }),
+    ]);
     expect(cardsIn("unread")).toEqual(["thr_nusa59caqp", "thr_pbbcsgytvh"]);
     expect(cardsIn("working")).toEqual([]);
   });
