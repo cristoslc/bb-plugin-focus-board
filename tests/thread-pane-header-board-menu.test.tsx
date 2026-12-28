@@ -3,12 +3,12 @@
 // should read as bb's own split-pane header "basically identical", with Focus
 // Board's own control in the slot bb gives it.
 //
-// bb's thread page header carries that control through
-// `experimental_threadHeaderAction` (components/thread-header-actions.tsx);
-// the pane drew its own inline done checkbox instead, in the board cards'
-// checkbox grammar. The pane now renders the SAME control component
-// (components/focus-board-thread-menu.tsx), on the state it already holds, and
-// the checkbox is gone:
+// bb's thread page header carries those actions through
+// `experimental_threadAction` header registrations
+// (components/thread-header-actions.tsx); the pane drew its own inline done
+// checkbox instead, in the board cards' checkbox grammar. The pane now renders
+// the shared menu control (components/focus-board-thread-menu.tsx), on the
+// state it already holds, and the checkbox is gone:
 //
 // - the trigger is the plugin's mark plus a caret, the shared 28px ghost box,
 //   on both surfaces and at both widths;

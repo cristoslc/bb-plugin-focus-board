@@ -3,8 +3,10 @@
 //
 // ## What the host gives a plugin, measured on the installed host
 //
-// - `experimental_useSidebarThreadActions().open(threadId, { split: true })` is
-//   the placement API. Its rule (`openThreadInSplit` in the renderer): plainly
+// - the navigate handle's `toThread(threadId, { split: true })` call (the
+//   retired sidebar-actions hook's `open` maps onto it through
+//   hooks/use-sidebar-thread-actions.ts) is the placement API. Its rule
+//   (`openThreadInSplit` in the renderer): plainly
 //   navigate when the window is compact or has no split layout at all; focus
 //   the pane that already shows the thread; otherwise create a new right-hand
 //   pane (or, at the eight-pane cap, replace the focused pane). It has no "put

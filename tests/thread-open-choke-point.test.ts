@@ -122,6 +122,8 @@ const DIRECT_OPEN_EXCEPTIONS: Record<string, string> = {
     "the handler's own replacement landing (navigate.toThread), an unlisted reference chip (the board has no card or pane for it), and the pane's maximize",
   "components/thread-header-actions.tsx":
     "bb's own thread-page header: the control is mounted by the host outside the board panel, and a child spawned there replaces the page the operator is reading",
+  "hooks/use-sidebar-thread-actions.ts":
+    "the sidebar-action shim replacing the retired experimental_useSidebarThreadActions hook: its open() maps onto navigate.toThread(id, { split: true }), and every caller is the board's routing entry",
   "lib/browser-reveal.ts":
     "focusing a browser-hosted thread so its tab can be revealed: the host checks focus, so the navigation is the gesture's precondition, not a surface choice",
 };

@@ -16,9 +16,10 @@
 //     next card click splits at halves again, so one drag does not become the
 //     default for the next split.
 //
-// Nothing in the plugin's reach asks for a ratio: `open(threadId, { split })`
-// is placement only in this SDK (0.6.19) and still placement only in 0.6.150
-// and 0.6.169, `useSidebarSplitLayout()` reports rects read-only, the CLI's
+// Nothing in the plugin's reach asks for a ratio: the opener's split option is
+// placement only in this SDK (the retired sidebar-actions hook's
+// `open(threadId, { split })` is now `BbNavigate.toThread(threadId, { split })`,
+// 0.6.341), `useSidebarSplitLayout()` reports rects read-only, the CLI's
 // `thread open --split` takes right/down/left/top/replace with no size, and
 // `bb settings ui`/`keyboard` carry no pane-size or resize preference or
 // command. So the board asks for the pane and the host picks the width.
@@ -91,25 +92,27 @@ const splitRequests = handler
   .filter((line) => line.includes("actions.open("));
 
 describe("the host's split-ratio surface", () => {
-  it("takes placement only on the sidebar opener", () => {
-    const actions = interfaceBody(TYPINGS, "PluginSidebarThreadActions");
-    const start = actions.indexOf("open(");
-    const end = actions.indexOf("): void;", start);
-    const signature = actions
+  it("takes placement only on the thread opener", () => {
+    const navigate = interfaceBody(TYPINGS, "BbNavigate");
+    const start = navigate.indexOf("toThread(");
+    const end = navigate.indexOf("): void;", start);
+    const signature = navigate
       .slice(start, end === -1 ? undefined : end + "): void;".length)
       .replace(/\s+/g, " ")
       .trim();
     expect(
       signature,
-      "bb's open() grew or changed its options. If it now takes a size or a " +
+      "bb's thread opener grew or changed its options. If it now takes a size or a " +
         "ratio, the one-pane ask in app.tsx should pass it; if it only moved, " +
         "update this pin.",
-    ).toBe("open(threadId: string, options?: { split?: boolean; }): void;");
+    ).toBe(
+      "toThread(threadId: string, options?: { split?: boolean; messageSeq?: number; }): void;",
+    );
   });
 
   it("offers no size vocabulary on the split objects the board can reach", () => {
     const reachable = [
-      interfaceBody(TYPINGS, "PluginSidebarThreadActions"),
+      interfaceBody(TYPINGS, "BbNavigate"),
       interfaceBody(TYPINGS, "PluginSidebarThreadSplit"),
       interfaceBody(TYPINGS, "PluginSidebarSplitLayout"),
     ].join("\n");

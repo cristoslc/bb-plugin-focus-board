@@ -10,7 +10,7 @@
  * `landWrites()`, mirroring the host bridge's "lands in a later commit"
  * timing, which is exactly when attention-freeze races show themselves.
  */
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import {
   applyRankClearFractions,
   applyRankMoveFractions,
@@ -88,13 +88,39 @@ export const registeredNavPanel: {
   component?: (props: { subPath: string }) => ReactNode;
 } = {};
 
-// The registered thread-header action slot (the native-pane move): captured
-// so tests assert the registration and mount the component directly.
-export const registeredThreadHeaderAction: {
-  id?: string;
-  title?: string;
-  component?: (props: { threadId: string; projectId: string; isCompactViewport: boolean }) => ReactNode;
-} = {};
+// The registered thread actions (the native-pane move's header actions and
+// any menu registrations): captured so tests assert the registration shapes
+// and evaluate the registrations the way the host does.
+export interface RegisteredThreadAction {
+  id: string;
+  title: string;
+  icon: string;
+  group: string;
+  order?: number;
+  placement?: "header" | "menu";
+  useData?: (input: {
+    threadIds: readonly string[];
+    experimental_threads: readonly unknown[];
+  }) => unknown;
+  item?: (input: Record<string, unknown>) => {
+    label: string;
+    detail?: string;
+    icon: string;
+    disabled?: boolean;
+    run: (input: { requestRename?: (threadId: string) => void }) => void | Promise<void>;
+  } | null;
+}
+
+export const registeredThreadActions: RegisteredThreadAction[] = [];
+
+// The app-wide overlay registrations: dialogs the header actions open mount
+// through this slot, the way bb mounts a plugin dialog beside its action.
+export interface RegisteredAppOverlay {
+  id: string;
+  component: (props: Record<string, never>) => ReactNode;
+}
+
+export const registeredAppOverlays: RegisteredAppOverlay[] = [];
 
 export function definePluginApp(setup: (app: unknown) => void): unknown {
   setup({
@@ -106,16 +132,11 @@ export function definePluginApp(setup: (app: unknown) => void): unknown {
         registeredNavPanel.path = config.path;
         registeredNavPanel.component = config.component;
       },
-      experimental_threadHeaderAction: (
-        config: {
-          id: string;
-          title: string;
-          component: (props: { threadId: string; projectId: string; isCompactViewport: boolean }) => ReactNode;
-        },
-      ) => {
-        registeredThreadHeaderAction.id = config.id;
-        registeredThreadHeaderAction.title = config.title;
-        registeredThreadHeaderAction.component = config.component;
+      experimental_threadAction: (config: RegisteredThreadAction) => {
+        registeredThreadActions.push(config);
+      },
+      experimental_appOverlay: (config: RegisteredAppOverlay) => {
+        registeredAppOverlays.push(config);
       },
       sidebarFooterAction: () => {},
       settingsSection: () => {},
@@ -204,51 +225,15 @@ export function releaseFakeNativeOpens(): void {
     placeSplitOpen(threadId);
   }
 }
-const fakeActions = {
-  open: (threadId: string, options?: { split?: boolean }) => {
-    nativeOpens.push({ threadId, split: options?.split });
-    if (options?.split === true) {
-      if (nativeOpensHeld) {
-        heldNativeOpens.push(threadId);
-        return;
-      }
-      placeSplitOpen(threadId);
-    }
-    fakeRouteThreadId = threadId;
-    fakeRouteIsFallback = false;
-  },
-  openNewThread: () => {},
-  setPinned: (threadId: string, pinned: boolean) =>
-    new Promise((resolve) => {
-      deferredWrites.push({
-        apply: () => {
-          mutateThread(threadId, (thread) => ({ ...thread, isPinned: pinned }));
-          resolve({ ok: true as const });
-        },
-      });
-    }),
-  setRead: (threadId: string, read: boolean) =>
-    new Promise((resolve) => {
-      deferredWrites.push({
-        apply: () => {
-          // The deliberate mark-unread route nulls `lastReadAt` (the
-          // single-writer fact lib/pin-park keys on); a read write stamps it.
-          mutateThread(threadId, (thread) => ({
-            ...thread,
-            isUnread: !read,
-            lastReadAt: read ? Date.now() : null,
-          }));
-          resolve({ ok: true as const });
-        },
-      });
-    }),
-  rename: () => Promise.resolve({ ok: true as const }),
-  archive: () => Promise.resolve({ ok: true as const }),
-  requestDelete: () => {},
+// bb's own Archive and Delete flows (the retired sidebar-actions hook's
+// archive/requestDelete map here). Stable identity, like the host hook.
+const fakeThreadRequests = {
+  requestArchive: async (_threadIds: readonly string[]) => {},
+  requestDelete: async (_threadIds: readonly string[]) => {},
 };
 
-export function experimental_useSidebarThreadActions(): unknown {
-  return fakeActions;
+export function experimental_useThreadRequests(): unknown {
+  return fakeThreadRequests;
 }
 
 // The split layout the board’s native-pane awareness reads, and the pane-cap
@@ -448,7 +433,21 @@ const fakeNavigate = {
   // splits are off the route simply navigates. A route the app is already on
   // is a no-op, and a thread the host cannot resolve falls back instead of
   // reaching a pane.
-  toThread: (threadId: string) => {
+  toThread: (threadId: string, options?: { split?: boolean }) => {
+    // bb's `toThread` with `split: true` applies the split placement rules:
+    // the opener records the ask and places the pane, and the route follows
+    // without a plain navigation (the board's audited native-open gesture).
+    if (options?.split === true) {
+      nativeOpens.push({ threadId, split: true });
+      if (nativeOpensHeld) {
+        heldNativeOpens.push(threadId);
+        return;
+      }
+      placeSplitOpen(threadId);
+      fakeRouteThreadId = threadId;
+      fakeRouteIsFallback = false;
+      return;
+    }
     threadNavigations.push(threadId);
     if (threadId === fakeRouteThreadId) return;
     if (!liveThreadIds().includes(threadId)) {
@@ -501,9 +500,15 @@ export function experimental_usePluginId(): string {
 }
 
 export function useRealtime(channel: string, handler: (payload: unknown) => void): void {
-  if (channel === undefined) return; // legacy no-arg stub signature
-  if (!realtimeChannels.has(channel)) realtimeChannels.set(channel, new Set());
-  realtimeChannels.get(channel)?.add(handler);
+  useEffect(() => {
+    if (channel === undefined) return; // legacy no-arg stub signature
+    if (!realtimeChannels.has(channel)) realtimeChannels.set(channel, new Set());
+    const handlers = realtimeChannels.get(channel);
+    handlers?.add(handler);
+    return () => {
+      handlers?.delete(handler);
+    };
+  }, [channel, handler]);
 }
 
 /** Every handler registered for `channel` (the fake equivalent of a realtime signal). */
@@ -1024,6 +1029,67 @@ const fakeSdk = {
       spawnCalls.push(structuredClone(args ?? {}));
       return structuredClone(fakeSpawnedThread);
     },
+    // The retired sidebar-actions hook's pin/read/rename writes, now the
+    // sdk's own thread mutations. Pin and read are deferred writes (the host
+    // bridge lands them in a later commit) so the attention-freeze suites can
+    // observe the pre-landing window through landWrites/pendingWriteCount.
+    pin: ({ threadId }: { threadId: string }) =>
+      new Promise((resolve) => {
+        deferredWrites.push({
+          apply: () => {
+            mutateThread(threadId, (thread) => ({ ...thread, isPinned: true }));
+            resolve({ ok: true as const });
+          },
+        });
+      }),
+    unpin: ({ threadId }: { threadId: string }) =>
+      new Promise((resolve) => {
+        deferredWrites.push({
+          apply: () => {
+            mutateThread(threadId, (thread) => ({ ...thread, isPinned: false }));
+            resolve({ ok: true as const });
+          },
+        });
+      }),
+    markRead: ({ threadId }: { threadId: string }) =>
+      new Promise((resolve) => {
+        deferredWrites.push({
+          apply: () => {
+            mutateThread(threadId, (thread) => ({
+              ...thread,
+              isUnread: false,
+              lastReadAt: Date.now(),
+            }));
+            resolve({ ok: true as const });
+          },
+        });
+      }),
+    markUnread: ({ threadId }: { threadId: string }) =>
+      new Promise((resolve) => {
+        deferredWrites.push({
+          apply: () => {
+            // The deliberate mark-unread route nulls `lastReadAt` (the
+            // single-writer fact lib/pin-park keys on).
+            mutateThread(threadId, (thread) => ({
+              ...thread,
+              isUnread: true,
+              lastReadAt: null,
+            }));
+            resolve({ ok: true as const });
+          },
+        });
+      }),
+    update: async ({ threadId, title }: { threadId: string; title?: string }) => {
+      if (typeof title === "string") {
+        mutateThread(threadId, (thread) => ({ ...thread, displayTitle: title }));
+      }
+      return { ok: true as const };
+    },
+    archive: async ({ threadId }: { threadId: string }) => ({
+      ok: true as const,
+      archivedThreadIds: [threadId],
+    }),
+    unarchive: async () => ({ ok: true as const }),
     interactions: {
       list: async () => [],
       respond: async () => ({}),

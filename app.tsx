@@ -3,7 +3,6 @@ import {
   definePluginApp,
   experimental_usePluginId,
   experimental_useProviders,
-  experimental_useSidebarThreadActions,
   experimental_useSidebarThreads,
   useBbNavigate,
   useRealtime,
@@ -38,7 +37,11 @@ import { Board } from "./components/board";
 import { BoardToolbar } from "./components/board-toolbar";
 import { useBoardPanRouter } from "./components/board-pan";
 import { ThreadPane } from "./components/thread-pane";
-import { FocusBoardThreadHeaderAction } from "./components/thread-header-actions";
+import {
+  FocusBoardThreadHeaderOverlay,
+  focusBoardThreadActionRegistrations,
+} from "./components/thread-header-actions";
+import { useSidebarThreadActions } from "./hooks/use-sidebar-thread-actions";
 import type { ThreadPaneThread } from "./components/thread-pane";
 import { useSearchFocusOnSlash } from "./hooks/use-search-focus";
 import { useNewThreadComposerShortcut } from "./hooks/use-new-thread-shortcut";
@@ -466,7 +469,7 @@ function BoardPage({ subPath }: { subPath: string }) {
     projects,
   } = experimental_useSidebarThreads();
   const pluginId = experimental_usePluginId();
-  const actions = experimental_useSidebarThreadActions();
+  const actions = useSidebarThreadActions();
   const { providers } = experimental_useProviders();
   const navigate = useBbNavigate();
   const rpc = useRpc<typeof rpcContract>();
@@ -5427,19 +5430,23 @@ export default definePluginApp((app) => {
     // reopens the pane state the user left, and deep links restore it.
     component: BoardPage,
   });
-  // The Focus Board control in bb's own thread-page header
-  // (experimental_threadHeaderAction, one instance per visible thread pane).
-  // The native-pane move's additive half: the board's Done, Snooze and New
-  // child actions travel with the thread onto every host-rendered thread
-  // page, on this host and a split pane alike, while the board's own pane
-  // still exists (docs/plans/2026-11-17-native-thread-pane.md §6.2 step 2).
-  // One inline trigger plus a popover — the host's constraint for the 48px
-  // chrome row — carrying only what the board owns: rename, read, pin and
-  // archive live on the native page already.
-  app.slots.experimental_threadHeaderAction({
-    id: "thread-actions",
-    title: "Focus Board thread actions",
-    component: FocusBoardThreadHeaderAction,
+  // The Focus Board actions in bb's own thread-page header
+  // (experimental_threadAction with placement "header", the host's split
+  // button: one instance per visible thread pane). The native-pane move's
+  // additive half: the board's Done, Snooze and New child actions travel with
+  // the thread onto every host-rendered thread page, on this host and a split
+  // pane alike, while the board's own pane still exists
+  // (docs/plans/2026-11-17-native-thread-pane.md §6.2 step 2). Three
+  // registrations share one split button: Done is the main action and its
+  // label flips from the thread's metadata; Snooze and New child thread are
+  // the rows behind its menu. The dialogs they open mount through the
+  // app-wide overlay below.
+  for (const registration of focusBoardThreadActionRegistrations) {
+    app.slots.experimental_threadAction(registration);
+  }
+  app.slots.experimental_appOverlay({
+    id: "thread-action-dialogs",
+    component: FocusBoardThreadHeaderOverlay,
   });
   // A gear icon in the sidebar footer (beside the built-in Settings and
   // bug-report buttons) that jumps to this plugin's detail page in Tools,

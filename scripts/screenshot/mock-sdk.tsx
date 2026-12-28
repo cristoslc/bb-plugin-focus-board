@@ -39,6 +39,28 @@ export const registeredContentScripts: Array<{
   mount: (context: { signal: AbortSignal; pluginId: string; generation: number }) => unknown;
 }> = [];
 
+interface MockThreadActionRegistration {
+  id: string;
+  title: string;
+  icon: string;
+  group: string;
+  order?: number;
+  placement?: "header" | "menu";
+  useData?: (input: {
+    threadIds: readonly string[];
+    experimental_threads: readonly unknown[];
+  }) => unknown;
+  item?: (input: Record<string, unknown>) => {
+    label: string;
+    detail?: string;
+    icon: string;
+    run: (input: { requestRename?: (threadId: string) => void }) => void | Promise<void>;
+  } | null;
+}
+
+const mockThreadActions: MockThreadActionRegistration[] = [];
+const mockAppOverlays = new Map<string, ComponentType<Record<string, never>>>();
+
 export function definePluginApp(setup: (app: unknown) => void): unknown {
   setup({
     contentScripts: {
@@ -54,22 +76,18 @@ export function definePluginApp(setup: (app: unknown) => void): unknown {
         registeredNavPanel.path = config.path;
         registeredNavPanel.component = config.component;
       },
-      // The thread-header action slot (the native-pane move): captured so
-      // the verify script can assert the registration, exactly as it
-      // asserts the sidebar-footer gear. The harness renders no host thread
-      // page, so the component itself never mounts here.
-      experimental_threadHeaderAction: (
-        config: {
-          id: string;
-          title: string;
-          component: ComponentType<{
-            threadId: string;
-            projectId: string;
-            isCompactViewport: boolean;
-          }>;
-        },
-      ) => {
-        registeredThreadHeaderAction = { ...config };
+      // The thread-header actions (the native-pane move's split-button
+      // registrations): captured so `?page=thread-header` can draw a host
+      // replica and verify scripts can inspect them. The board panel itself
+      // renders no native thread page header.
+      experimental_threadAction: (config: MockThreadActionRegistration) => {
+        mockThreadActions.push(config);
+      },
+      experimental_appOverlay: (config: {
+        id: string;
+        component: ComponentType<Record<string, never>>;
+      }) => {
+        mockAppOverlays.set(config.id, config.component);
       },
       // The sidebar-footer settings gear (0.5.21): no sidebar renders in
       // the harness, but the registration is captured so the verify script
@@ -271,28 +289,24 @@ export function mountRegisteredConfigSection(): void {
 
 /**
  * `?page=thread-header`: the harness renders no host thread page, so this
- * mounts the registered thread-header action on its own, inside a replica of
- * bb's page-header content row (48px tall, right-aligned 28px controls). The
- * control is the real component on the real compiled CSS; the row around it
- * is the replica, and the capture's evidence says which half is which. The
- * live host page is not driven here (a plugin bundle only reaches it after a
- * merge, see docs/tech-debt/sdk-thread-header-action-retirement.md).
+ * draws a replica of bb's header action row (48px tall, right-aligned 28px
+ * controls) from the registered `experimental_threadAction` header actions,
+ * calling each registration's `useData` and `item` the way the host does. The
+ * live host's split button is the host's own chrome; this replica only lets the
+ * harness photo the registered action data and dialogs on the real compiled CSS.
  */
 export function mountRegisteredThreadHeaderAction(options: {
   threadId: string;
   compact: boolean;
 }): void {
-  const registration = registeredThreadHeaderAction;
-  if (registration === null) throw new Error("harness: no thread header action registered");
-  const Action = (
-    registration as {
-      component: ComponentType<{
-        threadId: string;
-        projectId: string;
-        isCompactViewport: boolean;
-      }>;
-    }
-  ).component;
+  const registrations = mockThreadActions
+    .filter((registration) => registration.placement === "header")
+    .sort((left, right) => {
+      if (left.group !== right.group) return left.group < right.group ? -1 : 1;
+      return (left.order ?? Number.MAX_SAFE_INTEGER) - (right.order ?? Number.MAX_SAFE_INTEGER);
+    });
+  if (registrations.length === 0) throw new Error("harness: no thread header actions registered");
+  const Overlay = mockAppOverlays.get("thread-action-dialogs");
   const surface = document.createElement("div");
   surface.setAttribute("data-focus-board-thread-header-row", "");
   // The plugin's compiled CSS is scoped to the plugin's host attribute
@@ -322,9 +336,62 @@ export function mountRegisteredThreadHeaderAction(options: {
   // Prepended: the harness root is a full-height empty div in this page mode,
   // so appending would park the row off the bottom of the viewport.
   document.body.prepend(surface);
-  createRoot(slot).render(
-    <Action threadId={options.threadId} projectId="proj_1" isCompactViewport={options.compact} />,
-  );
+  const target = {
+    id: options.threadId,
+    projectId: "proj_1",
+    parentThreadId: null,
+    parentNotifications: "all",
+    archivedAt: null,
+    pinnedAt: null,
+    sectionId: null,
+    isUnread: false,
+    isHidden: false,
+    status: "idle",
+    environment: null,
+  };
+  function MockHeaderActions() {
+    const navigate = useBbNavigate();
+    const context = {
+      sdk: mockSdk,
+      navigate,
+      panel: {},
+      composer: null,
+      threadRequests: mockThreadRequests,
+    };
+    const evaluated = registrations.map((registration) => {
+      const data = registration.useData
+        ? registration.useData({
+            threadIds: [options.threadId],
+            experimental_threads: [target],
+          })
+        : undefined;
+      const action = registration.item
+        ? registration.item({ ...context, thread: target, data })
+        : null;
+      return { registration, action };
+    });
+    return (
+      <>
+        {evaluated.map(({ registration, action }) =>
+          action === null ? null : (
+            <button
+              key={registration.id}
+              type="button"
+              className="inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-sm"
+              onClick={() => {
+                void action.run({ requestRename: () => {} });
+              }}
+            >
+              <Icon name={action.icon} className="size-4" aria-hidden />
+              <span>{action.label}</span>
+            </button>
+          ),
+        )}
+        {Overlay === undefined ? null : <Overlay {...( {} as Record<string, never>)} />}
+      </>
+    );
+  }
+  createRoot(slot).render(<MockHeaderActions />);
 }
 
 export function useBbNavigate(): unknown {
@@ -335,7 +402,17 @@ export function useBbNavigate(): unknown {
     // router matter and are modelled here: a navigation to the route the app
     // is already on is a no-op (no reconciliation, no focus change), and a
     // thread the host cannot resolve leaves the app on its fallback route.
-    toThread: (threadId: string) => {
+    toThread: (threadId: string, options?: { split?: boolean }) => {
+      // The retired sidebar-actions hook's `open(threadId, { split: true })`
+      // now rides `toThread`'s own split option: it records the native open
+      // and places the pane, with the route following without plain navigation.
+      if (options?.split === true) {
+        nativeOpenLog.push({ threadId, split: true });
+        mockRouteThreadId = threadId;
+        mockRouteFellBack = false;
+        mockPlaceSplitOpen(threadId);
+        return;
+      }
       if (threadId === mockRouteThreadId) return;
       if (!simThreads.some((thread) => thread.id === threadId)) {
         mockRouteThreadId = null;
@@ -371,8 +448,8 @@ export function experimental_usePluginId(): string {
 /**
  * The split layout the board's native-pane awareness reads. The harness
  * mounts the board as the only pane, and simulates bb's placement rules on
- * top of it: `experimental_useSidebarThreadActions().open(id, { split: true })`
- * inserts a right-hand pane beside the focused one (the board, at first) and
+ * top of it: `useBbNavigate().toThread(id, { split: true })` inserts a
+ * right-hand pane beside the focused one (the board, at first) and
  * `useBbNavigate().toThread(id)` runs bb's route reconciliation — a thread
  * already in a pane focuses it, any other replaces the FOCUSED pane. That is
  * the machinery the board's one-pane rule drives
@@ -1030,52 +1107,36 @@ function mockPublishArchivedChanged(): void {
 }
 
 // The native-pane move's click switch: the card click calls the host's own
-// opener, and the harness has no native pane to render, so the observable
-// is the recorded call — what the uat-native-open suite asserts.
+// opener (`useBbNavigate().toThread(threadId, { split: true })`), and the
+// harness has no native pane to render, so the observable is the recorded
+// call — what the uat-native-open suite asserts.
 const nativeOpenLog: Array<{ threadId: string; split?: boolean }> = [];
-export function experimental_useSidebarThreadActions(): unknown {
-  return {
-    open: (threadId: string, options?: { split?: boolean }) => {
-      nativeOpenLog.push({ threadId, split: options?.split });
-      mockRouteThreadId = threadId;
-      mockRouteFellBack = false;
-      if (options?.split === true) mockPlaceSplitOpen(threadId);
-    },
-    openNewThread: () => {},
-    setPinned: async (threadId: string, pinned: boolean) => {
-      (globalThis as unknown as { __pinLog?: Array<{ threadId: string; pinned: boolean }> }).__pinLog =
-        [
-          ...((globalThis as unknown as { __pinLog?: Array<{ threadId: string; pinned: boolean }> }).__pinLog ?? []),
-          { threadId, pinned },
-        ];
-      const before = simThreads.length;
-      simThreads = simThreads.map((candidate) =>
-        candidate.id === threadId ? { ...candidate, isPinned: pinned } : candidate,
-      );
-      const after = simThreads.length;
-      if (before !== after) throw new Error(`setPinned changed the thread count (${before} → ${after})`);
-      const moved = simThreads.find((candidate) => candidate.id === threadId);
-      if (moved === undefined) throw new Error(`setPinned: unknown thread ${threadId}`);
-      mockRender();
-    },
-    setRead: async () => {},
-    // Mirror the real host: the rename lands in the simulated sidebar and
-    // re-renders, so a ✨ commit (thread-pane's commit path) is visibly the
-    // new title on the closed editor — what the UAT suite asserts.
-    rename: async (threadId: string, nextTitle: string) => {
-      const before = simThreads.find((candidate) => candidate.id === threadId);
-      if (before === undefined) throw new Error(`rename: unknown thread ${threadId}`);
-      simThreads = simThreads.map((candidate) =>
-        candidate.id === threadId ? { ...candidate, displayTitle: nextTitle } : candidate,
-      );
-      mockRender();
-    },
-    // The pane's actions menu archives through this sidebar hook (the
-    // sweep's awaited archive rides sdk.threads.archive below). Mirror the
-    // real host: move the thread out of the simulated sidebar into the
-    // archived set and re-render, so the gesture visibly archives and the
-    // pane's archived lookup can keep the thread resolvable.
-    archive: (threadId: string) => {
+
+/** The pin write the retired sidebar hook's setPinned made: log it, update the
+ *  simulated sidebar row, validate the thread, and repaint. */
+function mockSetPinned(threadId: string, pinned: boolean): void {
+  (globalThis as unknown as { __pinLog?: Array<{ threadId: string; pinned: boolean }> }).__pinLog =
+    [
+      ...((globalThis as unknown as { __pinLog?: Array<{ threadId: string; pinned: boolean }> }).__pinLog ?? []),
+      { threadId, pinned },
+    ];
+  const before = simThreads.length;
+  simThreads = simThreads.map((candidate) =>
+    candidate.id === threadId ? { ...candidate, isPinned: pinned } : candidate,
+  );
+  const after = simThreads.length;
+  if (before !== after) throw new Error(`setPinned changed the thread count (${before} → ${after})`);
+  const moved = simThreads.find((candidate) => candidate.id === threadId);
+  if (moved === undefined) throw new Error(`setPinned: unknown thread ${threadId}`);
+  mockRender();
+}
+
+/** bb's Archive and Delete flows, the retired sidebar-actions hook's
+ *  archive/requestDelete replacement. Archive mirrors the real host's visible
+ *  effect: move the thread into the simulated archived set and re-render. */
+const mockThreadRequests = {
+  requestArchive: async (threadIds: readonly string[]) => {
+    for (const threadId of threadIds) {
       (globalThis as unknown as { __mockArchives?: number }).__mockArchives =
         ((globalThis as unknown as { __mockArchives?: number }).__mockArchives ?? 0) + 1;
       const moved = simThreads.find((candidate) => candidate.id === threadId);
@@ -1083,12 +1144,15 @@ export function experimental_useSidebarThreadActions(): unknown {
       if (moved !== undefined) {
         simArchived = [...simArchived, moved];
       }
-      mockPublishArchivedChanged();
-      mockRender();
-      return { ok: true as const };
-    },
-    requestDelete: () => {},
-  };
+    }
+    mockPublishArchivedChanged();
+    mockRender();
+  },
+  requestDelete: async (_threadIds: readonly string[]) => {},
+};
+
+export function experimental_useThreadRequests(): unknown {
+  return mockThreadRequests;
 }
 
 export function experimental_useProviders(): unknown {
@@ -1169,6 +1233,33 @@ const mockSdk = {
       mockPublishArchivedChanged();
       mockRender();
       return { ok: true as const, archivedThreadIds: [threadId] };
+    },
+    pin: async ({ threadId }: { threadId: string }) => {
+      mockSetPinned(threadId, true);
+      return { ok: true as const };
+    },
+    unpin: async ({ threadId }: { threadId: string }) => {
+      mockSetPinned(threadId, false);
+      return { ok: true as const };
+    },
+    // The retired sidebar-actions hook's setRead was a no-op in this harness;
+    // keep that model so a drag's read write never re-renders the board mid-
+    // gesture (read-state placement is covered by the jsdom suites).
+    markRead: async () => ({ ok: true as const }),
+    markUnread: async () => ({ ok: true as const }),
+    // Mirror the real host: the rename lands in the simulated sidebar and
+    // re-renders, so a ✨ commit (thread-pane's commit path) is visibly the
+    // new title on the closed editor — what the UAT suite asserts.
+    update: async ({ threadId, title }: { threadId: string; title?: string }) => {
+      if (typeof title === "string") {
+        const before = simThreads.find((candidate) => candidate.id === threadId);
+        if (before === undefined) throw new Error(`update: unknown thread ${threadId}`);
+        simThreads = simThreads.map((candidate) =>
+          candidate.id === threadId ? { ...candidate, displayTitle: title } : candidate,
+        );
+        mockRender();
+      }
+      return { ok: true as const };
     },
     interactions: {
       // ?pendingQuestion=1 mounts a host-faithful pending user_question row
@@ -1530,9 +1621,7 @@ export function clearSimSetting(key: string) {
 // The sidebar-footer action's captured registration (its title is the
  // "configuration" noun the verify script asserts).
 let registeredSidebarFooterAction: Record<string, unknown> | null = null;
-// The thread-header action registration (the native-pane move): captured so
-// the verify script can assert the id and title.
-let registeredThreadHeaderAction: Record<string, unknown> | null = null;
+// The thread-header action registrations live in `mockThreadActions` above.
 // The captured settings sections (the Appearance mirror), keyed by id, so
 // `?page=configuration` can mount one standalone for the headless verify.
 const registeredSettingsSections: Record<
@@ -1715,13 +1804,21 @@ function adoptHostOp(op: HostOp): void {
     const { id, title } = registration as { id: unknown; title: unknown };
     return { id, title };
   },
-  /** The thread-header action registration (the native-pane move), so the
-   *  verify script can assert the slot registered with its id and title. */
+  /** The thread-header action registrations (the native-pane move), so the
+   *  verify script can assert the split-button slots registered with their
+   *  ids, titles and placement. */
   threadHeaderAction: () => {
-    const registration = registeredThreadHeaderAction;
-    if (registration === null) return null;
-    const { id, title } = registration as { id: unknown; title: unknown };
-    return { id, title };
+    const headerActions = mockThreadActions
+      .filter((registration) => registration.placement === "header")
+      .map((registration) => ({
+        id: registration.id,
+        title: registration.title,
+        icon: registration.icon,
+        group: registration.group,
+        order: registration.order,
+      }));
+    if (headerActions.length === 0) return null;
+    return headerActions[0];
   },
   resetCalls: () => {
     uatCalls.length = 0;
