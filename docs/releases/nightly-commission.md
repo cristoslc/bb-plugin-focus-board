@@ -75,7 +75,9 @@ the uploaded asset URL matches the caption embedded in the notes.
 Commit it on the release branch before the driver runs: `upload-demos` reads
 the manifest at `HEAD`, and it refuses a bullet that has neither a demo nor a
 named skip. Skipped bullets land in the release notes as named skips, so a
-missing gif is never silent.
+missing gif is never silent. The update sweep's `#### Dependencies` bullet
+("Dependency updates land in this release.") changes no screen; claim it with
+a named skip such as "Dependency refresh; no visible behavior change."
 
 Then capture each demo against the tag's own tree (the convention's budget and
 the recorder's commands are in that doc), so the gifs land where the manifest
