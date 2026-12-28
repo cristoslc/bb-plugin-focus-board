@@ -4,7 +4,7 @@
 // STRONGER law: for ANY JSON value, a parser either returns the documented
 // shape or throws the documented error class — never a wrong shape that
 // would silently coerce persisted state. Round-trip laws ride alongside.
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { JsonValue } from "@get-bb/plugin-sdk";
 import {

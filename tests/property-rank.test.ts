@@ -5,7 +5,7 @@
 // position among ranked cards, never loses a previously ranked card (the
 // non-clobber property the RPC layer's single-move semantics rely on), and
 // never mutates its input.
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   applyMove,
