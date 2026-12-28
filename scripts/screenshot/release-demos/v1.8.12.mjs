@@ -19,7 +19,11 @@
  *      running child keeps the family in Working;
  *   5. that child's turn then ends unread and NO report follows — the hold
  *      keeps the card in Working once more, and when the window closes with
- *      the report never coming, the card lands in Unread.
+ *      the report never coming, the card lands in Unread. The landing needs
+ *      a board build to render (the settle window is render-time math), so a
+ *      benign parent touch rides in as the realtime signal the moment rides
+ *      in on; the parent is the root, excluded from the hold's member scan,
+ *      so the touch cannot re-arm the window it wakes.
  *
  *   npm run build
  *   npx vite --config scripts/screenshot/vite.config.ts
@@ -126,8 +130,15 @@ export const demos = [
       await expectLane(g, "working", "the silent finish inside its settle window");
       await g.shot("no-report-holds-working", { hold: 1.4 });
 
-      // The window closes with no report ever coming: Unread lands.
-      await g.sleep(4_600);
+      // The window closes with no report ever coming. The settle window is
+      // render-time math, so the landing needs a board build: a benign
+      // parent touch rides in as the realtime signal the moment lands on.
+      // The parent is the family root, which the hold's member scan skips,
+      // so the touch cannot re-arm the window — only wake the board that
+      // renders its expiry.
+      await g.sleep(5_400);
+      await push(PARENT, { updatedAt: Date.now() });
+      await g.sleep(1_200);
       await expectLane(g, "unread", "the expired window with no report");
       await g.shot("window-closes-unread-lands", { hold: 2.6 });
     },
