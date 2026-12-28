@@ -111,7 +111,8 @@ export function runStyleReview({
 
   const scratch = mkdtempSync(join(tmpdir(), "focus-board-style-review-"));
   const promptPath = join(scratch, "prompt.txt");
-  writeFile(promptPath, STYLE_PROMPT);
+  const shotList = shots.map((shot, index) => `${index + 1}. ${shot}`).join("\n");
+  writeFile(promptPath, `${STYLE_PROMPT}\n\nThe attached images are in this exact order:\n${shotList}\n`);
   const failures = [];
   try {
     for (const model of models) {
@@ -120,8 +121,7 @@ export function runStyleReview({
         model,
         "-f",
         promptPath,
-        "-a",
-        ...shots.map((shot) => join(shotsDir, shot)),
+        ...shots.flatMap((shot) => ["-a", join(shotsDir, shot)]),
       ]);
       if (result.error || result.status !== 0 || String(result.stdout ?? "").trim() === "") {
         const detail = result.error
