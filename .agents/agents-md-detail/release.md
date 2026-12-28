@@ -81,7 +81,7 @@ merging into `dev`, releasing, changelog writing, or tagging.
   the `[Unreleased]` group at the top of `CHANGELOG.md`, under the matching
   Keep-a-Changelog subsection: **Added** = new capability, **Changed** =
   behavior change to an existing surface, **Fixed** = bug fix.
-- Every changelog write audits the whole `[Unreleased]` group in the same edit and never defers the fixes to release: only user-facing behavior earns bullets (tests-only, refactor, docs-only, build-plumbing, and internal-identifier landings are commit-message material; a mixed landing bullets only its user-facing part); every bullet lands under the matching subsection, and stray or bare bullets regroup right there — bare ones inherit into a published section at the finalize rename, and touching a published section is the forbidden back-edit.
+- Every changelog write audits the whole `[Unreleased]` group in the same edit and never defers the fixes to release: only user-facing behavior earns bullets (tests-only, refactor, docs-only, build-plumbing, and internal-identifier landings are commit-message material; a mixed landing bullets only its user-facing part); every bullet lands under the matching subsection, and stray or bare bullets regroup right there — bare ones inherit into a published section at the finalize rename, and touching a published section is the forbidden back-edit. The update sweep's landed dependency promotions are the deliberate exception: `node scripts/update-sweep.mjs record-promotion --promoted <name>@<from>-><to>` writes or folds the deterministic `#### Dependencies` bullet so the nightly release has unreleased content to trigger on (`docs/maintenance/update-sweep-commission.md` section 3.3).
 - One bullet per *behavior*, not per merge or branch. Bullets are Slack-style
   release notes — slack.com/release-notes is the model: the behavior in one
   short sentence, at most a second one for texture. A bullet's OPENING
@@ -159,7 +159,7 @@ merging into `dev`, releasing, changelog writing, or tagging.
   family boxes**, **Cards and chips**, **Board layout**, **Touch input**,
   **Search and filters**, **The New thread composer**, **The thread pane**,
   **Magic rename**, **The board's lanes**,
-  **bb's thread pages**, **Context menus**. The list grows
+  **bb's thread pages**, **Context menus**, **Dependencies**. The list grows
   only by deliberate spoke edit, and only when a feature family no standing
   name covers will carry multiple bullets; until then a bullet takes its
   nearest standing surface.

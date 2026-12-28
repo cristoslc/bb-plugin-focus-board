@@ -12,8 +12,11 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   DEFAULT_SWEEP_AUTOMATION,
+  PROMOTION_LEAD,
+  PROMOTION_SURFACE,
   UPDATE_GATE_CHAIN,
   UPDATE_PROMOTION_SLOS,
+  applyPromotionChangelog,
   baselineBlockerId,
   classifyPr,
   classifyUpdate,
@@ -28,17 +31,22 @@ import {
   extractAudit,
   extractPins,
   formatDuration,
+  parsePromotedUpdate,
   parseSemver,
   parseSpec,
   parseTechDebtDocs,
   planUpdateGates,
   recordBaselineBlocker,
+  recordPromotion,
+  renderPromotionBullet,
   retryContinuation,
   run,
   satisfies,
   sloForClass,
   survey,
 } from "../scripts/update-sweep.mjs";
+import { parseUnreleasedChangelog } from "../lib/unreleased-changelog.ts";
+import { finalizeChangelog } from "../scripts/release-pipeline/plan.mjs";
 
 const created: string[] = [];
 afterEach(() => {
@@ -976,5 +984,155 @@ describe("the sweep against a fixture repo", () => {
     ]);
     expect(existsSync(join(root, "docs", "maintenance", "report.md"))).toBe(false);
     expect(snapshotFiles(root)).toEqual(before);
+  });
+});
+
+const CHANGELOG_FIXTURE = `# Changelog
+
+## [Unreleased]
+
+### Added
+
+### Changed
+
+### Fixed
+
+## [1.8.12] - 2026-12-28
+
+### Added
+
+### Changed
+
+#### The board
+
+- **A published bullet stays untouched.** Old behavior.
+`;
+
+function promotionRepo(files: Record<string, string> = {}) {
+  return fixtureRepo({
+    "CHANGELOG.md": CHANGELOG_FIXTURE,
+    "lib/unreleased-changelog.generated.ts": "stale generated module\n",
+    ...files,
+  });
+}
+
+describe("landed promotion What's-new bullet", () => {
+  it("adds the [Unreleased] bullet under Changed/Dependencies when a sweep lands updates", async () => {
+    const root = promotionRepo();
+    const { p } = sweepFor(root, { dryRun: false });
+
+    const outcome = await recordPromotion(p, {
+      promoted: ["zod@4.0.0->4.2.0", "hono@4.0.0->4.1.0"],
+    });
+
+    expect(outcome.changed).toBe(true);
+    expect(outcome.action).toBe("added");
+    expect(outcome.files).toEqual(["CHANGELOG.md", "lib/unreleased-changelog.generated.ts"]);
+    const changelog = readFileSync(join(root, "CHANGELOG.md"), "utf8");
+    expect(changelog).toContain(
+      `## [Unreleased]\n\n### Added\n\n### Changed\n\n#### ${PROMOTION_SURFACE}\n\n- ${PROMOTION_LEAD}`,
+    );
+    expect(changelog).toContain("  - hono 4.0.0 to 4.1.0");
+    expect(changelog).toContain("  - zod 4.0.0 to 4.2.0");
+    // The published section is never touched.
+    expect(changelog.endsWith(CHANGELOG_FIXTURE.slice(CHANGELOG_FIXTURE.indexOf("## [1.8.12]")))).toBe(true);
+    const parsed = parseUnreleasedChangelog(changelog);
+    expect(parsed.items).toHaveLength(1);
+    expect(parsed.items[0]).toMatchObject({
+      text: PROMOTION_LEAD,
+      group: PROMOTION_SURFACE,
+      children: ["hono 4.0.0 to 4.1.0", "zod 4.0.0 to 4.2.0"],
+    });
+    const generated = readFileSync(join(root, "lib", "unreleased-changelog.generated.ts"), "utf8");
+    expect(generated).toContain(PROMOTION_LEAD.replace(/\*\*/g, ""));
+    expect(generated).not.toBe("stale generated module\n");
+  });
+
+  it("adds no bullet when a sweep lands no promotions", async () => {
+    const root = promotionRepo();
+    const before = snapshotFiles(root);
+    const { p } = sweepFor(root, { dryRun: false });
+
+    const outcome = await recordPromotion(p, { promoted: [] });
+
+    expect(outcome.changed).toBe(false);
+    expect(outcome.bullet).toBeNull();
+    expect(outcome.files).toEqual([]);
+    expect(readFileSync(join(root, "CHANGELOG.md"), "utf8")).toBe(CHANGELOG_FIXTURE);
+    expect(snapshotFiles(root)).toEqual(before);
+  });
+
+  it("adds no bullet when a sweep has only blocked or held-back updates", async () => {
+    const root = promotionRepo();
+    const before = snapshotFiles(root);
+    const { p } = sweepFor(root, { dryRun: false });
+
+    const outcome = await recordPromotion(p, {
+      promoted: [],
+      blocked: [
+        { name: "hono", current: "4.0.0", target: "5.0.0" },
+        { name: "@hugeicons/core-free-icons", current: "4.5.0", target: "4.5.1" },
+      ],
+    });
+
+    expect(outcome.changed).toBe(false);
+    expect(outcome.ignoredBlocked).toBe(2);
+    expect(outcome.files).toEqual([]);
+    expect(snapshotFiles(root)).toEqual(before);
+  });
+
+  it("folds repeated runs and later promotions into the same bullet without duplicates", async () => {
+    const root = promotionRepo();
+    const { p } = sweepFor(root, { dryRun: false });
+
+    const first = await recordPromotion(p, { promoted: ["zod@4.0.0->4.2.0"] });
+    expect(first.action).toBe("added");
+    const afterFirst = readFileSync(join(root, "CHANGELOG.md"), "utf8");
+
+    const repeat = await recordPromotion(p, { promoted: ["zod@4.0.0->4.2.0"] });
+    expect(repeat.changed).toBe(false);
+    expect(repeat.action).toBe("unchanged");
+    expect(readFileSync(join(root, "CHANGELOG.md"), "utf8")).toBe(afterFirst);
+
+    const second = await recordPromotion(p, { promoted: ["hono@4.0.0->4.1.0", "zod@4.0.0->4.2.0"] });
+    expect(second.changed).toBe(true);
+    expect(second.action).toBe("folded");
+    const changelog = readFileSync(join(root, "CHANGELOG.md"), "utf8");
+    expect(changelog.split(PROMOTION_LEAD)).toHaveLength(2);
+    expect(changelog.split(`#### ${PROMOTION_SURFACE}`)).toHaveLength(2);
+    const parsed = parseUnreleasedChangelog(changelog);
+    expect(parsed.items).toHaveLength(1);
+    expect(parsed.items[0].children).toEqual(["hono 4.0.0 to 4.1.0", "zod 4.0.0 to 4.2.0"]);
+
+    // A later target for the same package updates its line instead of adding a second one.
+    const upgraded = await recordPromotion(p, { promoted: ["zod@4.2.0->4.2.1"] });
+    expect(upgraded.action).toBe("folded");
+    const final = parseUnreleasedChangelog(readFileSync(join(root, "CHANGELOG.md"), "utf8"));
+    expect(final.items[0].children).toEqual(["hono 4.0.0 to 4.1.0", "zod 4.2.0 to 4.2.1"]);
+  });
+
+  it("writes a humanizer-clean bullet with no em dash and survives the release finalize rename", () => {
+    const applied = applyPromotionChangelog({
+      markdown: CHANGELOG_FIXTURE,
+      promoted: [{ name: "zod", current: "4.0.0", target: "4.2.0" }],
+    });
+    expect(applied.changed).toBe(true);
+    expect(applied.bullet).toBe(renderPromotionBullet(["zod@4.0.0->4.2.0"]));
+    expect(applied.bullet).not.toMatch(/—|--/);
+    expect(applied.bullet.split("\n")[0]).toBe(`- ${PROMOTION_LEAD}`);
+    const leadPlain = PROMOTION_LEAD.replace(/\*\*/g, "");
+    expect(leadPlain).toMatch(/^Dependency updates land in this release\.$/);
+    expect(leadPlain.split(".").filter((part) => part.trim() !== "")).toHaveLength(1);
+    expect(applied.bullet).not.toMatch(/\b(?:delve|moreover|furthermore|in conclusion|not just|it's not)\b/i);
+    expect(applied.bullet).toContain("  - zod 4.0.0 to 4.2.0");
+    expect(() => parsePromotedUpdate("zod@not-a-version->4.2.0")).toThrow(/promotion:invalid-spec/);
+
+    const finalized = finalizeChangelog({ markdown: applied.markdown, version: "1.8.13", date: "2026-12-29" });
+    expect(finalized.markdown).toContain("## [Unreleased]\n\n### Added\n\n### Changed\n\n### Fixed\n");
+    expect(finalized.markdown).toContain(
+      `## [1.8.13] - 2026-12-29\n\n### Added\n\n### Changed\n\n#### ${PROMOTION_SURFACE}\n\n- ${PROMOTION_LEAD}`,
+    );
+    expect(parseUnreleasedChangelog(finalized.markdown).items).toEqual([]);
+    expect(finalized.markdown).toContain("  - zod 4.0.0 to 4.2.0");
   });
 });

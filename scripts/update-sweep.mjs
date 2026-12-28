@@ -15,6 +15,8 @@
  *               state; print a report and persist first-seen clocks unless --dry-run
  *   run         preflight → survey → report (writes `--report <path>` and SLO
  *               state only when not `--dry-run`); a quiet no-op prints one line
+ *   record-promotion  add or fold the landed-promotion What's-new bullet in
+ *               CHANGELOG.md's `[Unreleased]` group (and its generated module)
  *
  * `--dry-run` never writes a file, never runs a mutating command, and leaves
  * the checkout byte-identical (it reads the durable SLO state but does not
@@ -28,6 +30,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFile
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { renderUnreleasedModule } from "../lib/unreleased-changelog.ts";
 
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const REPO = "cristoslc/bb-plugin-focus-board";
@@ -1068,6 +1071,290 @@ function formatDate(date) {
 }
 
 // ---------------------------------------------------------------------------
+// Landed-promotion What's-new bullet
+// ---------------------------------------------------------------------------
+
+/**
+ * The nightly release preflight requires a non-empty `[Unreleased]` group. A
+ * sweep that only lands dependency promotions changes no user-facing behavior,
+ * so the driver writes one deterministic What's-new bullet saying plainly
+ * which packages landed. The fixed lead is the fold key: later promotions in
+ * the same unreleased cycle merge into its sub-bullet list instead of stacking
+ * another bullet.
+ */
+export const PROMOTION_SURFACE = "Dependencies";
+export const PROMOTION_LEAD = "**Dependency updates land in this release.**";
+
+function parsePromotionVersion(value, label) {
+  if (typeof value !== "string" || parseSemver(value) === null) {
+    throw new SweepFailure(
+      "promotion:invalid-version",
+      `${label} must be a semantic version, got ${JSON.stringify(value)}`,
+    );
+  }
+  return value.trim();
+}
+
+/** Parses `<name>@<from>-><to>` or a `{ name, current, target }` object. */
+export function parsePromotedUpdate(entry) {
+  if (typeof entry === "string") {
+    const match = /^(.+?)@(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)->(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)$/.exec(
+      entry.trim(),
+    );
+    if (match === null) {
+      throw new SweepFailure(
+        "promotion:invalid-spec",
+        `"${entry}" is not <name>@<from>-><to>, for example zod@4.0.0->4.2.0`,
+      );
+    }
+    return { name: match[1], current: match[2], target: match[3] };
+  }
+  if (entry === null || typeof entry !== "object") {
+    throw new SweepFailure("promotion:invalid-spec", `a promotion must be a string or object, got ${JSON.stringify(entry)}`);
+  }
+  if (typeof entry.name !== "string" || entry.name.trim() === "") {
+    throw new SweepFailure("promotion:incomplete", `a promotion needs a non-empty package name, got ${JSON.stringify(entry)}`);
+  }
+  return {
+    name: entry.name.trim(),
+    current: parsePromotionVersion(entry.current, `promotion ${entry.name} current`),
+    target: parsePromotionVersion(entry.target, `promotion ${entry.name} target`),
+  };
+}
+
+/** Validates and dedupes landed promotions by package name, sorted for stable output. */
+export function normalizePromotions(promotions) {
+  const byName = new Map();
+  for (const entry of promotions ?? []) {
+    const parsed = parsePromotedUpdate(entry);
+    byName.set(parsed.name, parsed);
+  }
+  return [...byName.values()].sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0));
+}
+
+/** Renders the one deterministic dependency-promotion bullet and its package sub-bullets. */
+export function renderPromotionBullet(entries) {
+  const normalized = normalizePromotions(entries);
+  if (normalized.length === 0) return null;
+  const lines = [`- ${PROMOTION_LEAD}`];
+  for (const entry of normalized) {
+    lines.push(`  - ${entry.name} ${entry.current} to ${entry.target}`);
+  }
+  return lines.join("\n");
+}
+
+function parsePromotionChild(line) {
+  const match = /^  - (.+?) (\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?) to (\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)$/.exec(line);
+  if (match === null) {
+    throw new SweepFailure(
+      "promotion:unreadable-bullet",
+      `the existing dependency bullet carries an unreadable sub-bullet: ${JSON.stringify(line)}`,
+    );
+  }
+  return { name: match[1], current: match[2], target: match[3] };
+}
+
+function trimBlankEdgeLines(lines) {
+  let start = 0;
+  let end = lines.length;
+  while (start < end && lines[start].trim() === "") start += 1;
+  while (end > start && lines[end - 1].trim() === "") end -= 1;
+  return lines.slice(start, end);
+}
+
+/**
+ * Applies a sweep outcome to CHANGELOG.md's `[Unreleased]` group.
+ *
+ * Only `promoted` (actually landed) entries are written; `blocked` and
+ * held-back updates are counted and ignored so they can never add a bullet
+ * before they land. One fixed-lead bullet lives under `#### Dependencies` in
+ * `### Changed`: the first promotion adds it, later promotions fold their
+ * package sub-bullets into it, and repeating the same promotion leaves the
+ * file byte-identical. Published sections are never touched.
+ */
+export function applyPromotionChangelog({
+  markdown,
+  promoted = [],
+  blocked = [],
+} = {}) {
+  const landed = normalizePromotions(promoted);
+  const ignoredBlocked = (blocked ?? []).length;
+  if (landed.length === 0) {
+    return {
+      markdown,
+      changed: false,
+      action: "unchanged",
+      bullet: null,
+      entries: [],
+      ignoredBlocked,
+    };
+  }
+
+  const lines = markdown.split("\n");
+  const start = lines.findIndex((line) => line.startsWith("## [Unreleased]"));
+  if (start === -1) {
+    throw new SweepFailure(
+      "promotion:unreleased-missing",
+      "CHANGELOG.md has no `## [Unreleased]` group to carry the dependency bullet",
+    );
+  }
+  let end = lines.length;
+  for (let index = start + 1; index < lines.length; index += 1) {
+    if (lines[index].startsWith("## ")) {
+      end = index;
+      break;
+    }
+  }
+
+  const bulletPrefix = `- ${PROMOTION_LEAD}`;
+  const existingIndex = lines.findIndex(
+    (line, index) => index > start && index < end && line.trimEnd() === bulletPrefix,
+  );
+
+  if (existingIndex !== -1) {
+    let childEnd = existingIndex + 1;
+    const existingEntries = [];
+    while (childEnd < end && /^  - /.test(lines[childEnd])) {
+      existingEntries.push(parsePromotionChild(lines[childEnd]));
+      childEnd += 1;
+    }
+    const merged = normalizePromotions([...existingEntries, ...landed]);
+    const rendered = renderPromotionBullet(merged);
+    const replacement = rendered.split("\n");
+    const current = lines.slice(existingIndex, childEnd);
+    if (JSON.stringify(current) === JSON.stringify(replacement)) {
+      return {
+        markdown,
+        changed: false,
+        action: "unchanged",
+        bullet: rendered,
+        entries: merged,
+        ignoredBlocked,
+      };
+    }
+    const nextLines = [...lines.slice(0, existingIndex), ...replacement, ...lines.slice(childEnd)];
+    return {
+      markdown: nextLines.join("\n"),
+      changed: true,
+      action: "folded",
+      bullet: rendered,
+      entries: merged,
+      ignoredBlocked,
+    };
+  }
+
+  let changedIndex = -1;
+  for (let index = start + 1; index < end; index += 1) {
+    if (lines[index] === "### Changed") {
+      changedIndex = index;
+      break;
+    }
+  }
+  if (changedIndex === -1) {
+    throw new SweepFailure(
+      "promotion:changed-missing",
+      "CHANGELOG.md's [Unreleased] group has no `### Changed` subsection to file the dependency bullet under",
+    );
+  }
+  let changedEnd = end;
+  for (let index = changedIndex + 1; index < end; index += 1) {
+    if (lines[index].startsWith("### ")) {
+      changedEnd = index;
+      break;
+    }
+  }
+
+  const rendered = renderPromotionBullet(landed);
+  const bulletLines = rendered.split("\n");
+  const surfaceIndex = lines.findIndex(
+    (line, index) => index > changedIndex && index < changedEnd && line === `#### ${PROMOTION_SURFACE}`,
+  );
+
+  if (surfaceIndex !== -1) {
+    let surfaceEnd = changedEnd;
+    for (let index = surfaceIndex + 1; index < changedEnd; index += 1) {
+      if (lines[index].startsWith("### ") || lines[index].startsWith("#### ")) {
+        surfaceEnd = index;
+        break;
+      }
+    }
+    const existingContent = trimBlankEdgeLines(lines.slice(surfaceIndex + 1, surfaceEnd));
+    const nextContent = existingContent.length > 0 ? [...existingContent, "", ...bulletLines] : bulletLines;
+    const nextLines = [
+      ...lines.slice(0, surfaceIndex + 1),
+      "",
+      ...nextContent,
+      "",
+      ...lines.slice(surfaceEnd),
+    ];
+    return {
+      markdown: nextLines.join("\n"),
+      changed: true,
+      action: "added",
+      bullet: rendered,
+      entries: landed,
+      ignoredBlocked,
+    };
+  }
+
+  const existingContent = trimBlankEdgeLines(lines.slice(changedIndex + 1, changedEnd));
+  const block = [`#### ${PROMOTION_SURFACE}`, "", ...bulletLines];
+  const nextContent =
+    existingContent.length > 0 ? [...existingContent, "", ...block] : block;
+  const nextLines = [
+    ...lines.slice(0, changedIndex + 1),
+    "",
+    ...nextContent,
+    "",
+    ...lines.slice(changedEnd),
+  ];
+  return {
+    markdown: nextLines.join("\n"),
+    changed: true,
+    action: "added",
+    bullet: rendered,
+    entries: landed,
+    ignoredBlocked,
+  };
+}
+
+/** Adds or folds the landed-promotion bullet in the checkout, plus its generated module. */
+export async function recordPromotion(p, { promoted = [], blocked = [], json = false } = {}) {
+  const changelogPath = join(p.root, "CHANGELOG.md");
+  const before = readRepoFile(p, "record-promotion", "CHANGELOG.md");
+  const outcome = applyPromotionChangelog({ markdown: before, promoted, blocked });
+  const generatedFile = "lib/unreleased-changelog.generated.ts";
+  if (!outcome.changed) {
+    if (!json) {
+      p.log(
+        outcome.ignoredBlocked > 0
+          ? `record-promotion: no landed promotions (${outcome.ignoredBlocked} blocked/held-back ignored); CHANGELOG.md unchanged`
+          : "record-promotion: no landed promotions; CHANGELOG.md unchanged",
+      );
+    }
+    return { ...outcome, files: [] };
+  }
+  if (!json) {
+    p.log(`  plan: ${outcome.action} [Unreleased] ${PROMOTION_SURFACE} bullet in CHANGELOG.md`);
+    for (const line of outcome.bullet.split("\n")) p.log(`    ${line}`);
+    p.log(`  plan: regenerate ${generatedFile}`);
+  }
+  if (p.dryRun) {
+    return { ...outcome, dryRun: true, files: [] };
+  }
+  p.writeFile(changelogPath, outcome.markdown);
+  const generatedPath = join(p.root, generatedFile);
+  p.mkdir(dirname(generatedPath));
+  p.writeFile(generatedPath, renderUnreleasedModule(outcome.markdown));
+  if (!json) {
+    p.log(
+      `record-promotion: ${outcome.action} [Unreleased] ${PROMOTION_SURFACE} bullet (${outcome.entries.length} package(s)); updated CHANGELOG.md and ${generatedFile}`,
+    );
+  }
+  return { ...outcome, files: ["CHANGELOG.md", generatedFile] };
+}
+
+// ---------------------------------------------------------------------------
 // Report
 // ---------------------------------------------------------------------------
 
@@ -1210,6 +1497,7 @@ export function renderReport(survey) {
     `- Scheduled automation: ${automation.name} (${automation.id}), ${automation.schedule}.`,
     "- The next scheduled run of this automation re-surveys every update and retries every blocked or overdue item automatically. First-seen clocks live in the durable SLO state file outside the checkout, so every fresh worktree sees the same clocks and re-reporting never resets them.",
     "- When a deterministic baseline gate blocks a wave, repair the baseline in the same run when the fix fits, then rerun the chain and land the wave; otherwise record the baseline blocker with `record-blocker` and the continuation fields below. Clear it with `clear-blocker` once repaired or landed.",
+    "- After a promotion lands, run `node scripts/update-sweep.mjs record-promotion --promoted <name>@<from>-><to>` so `CHANGELOG.md`'s `[Unreleased]` group carries the deterministic `#### Dependencies` What's-new bullet the next nightly release needs. Blocked or held-back updates are never recorded there until they land.",
   );
   for (const continuation of survey.continuations ?? []) {
     lines.push(describeContinuation(continuation));
@@ -1270,6 +1558,7 @@ Commands
   run             preflight then survey; prints the plan, a quiet no-op, or a report
   record-blocker  persist a baseline-gate blocker with its original first-seen clock
   clear-blocker   remove a resolved baseline-gate blocker from the durable state
+  record-promotion  add or fold the landed-promotion What's-new bullet in CHANGELOG.md's [Unreleased]
 
 Options
   --dry-run        read and print only; write no report file or SLO state, mutate nothing
@@ -1281,6 +1570,7 @@ Options
   --item <id>      update item id blocked by the baseline gate
   --label <text>   optional human label for a recorded baseline blocker
   --detail <text>  optional detail for a recorded baseline blocker
+  --promoted <name>@<from>-><to>  a landed promotion for record-promotion (repeatable)
   --help           show this help
 `;
 
@@ -1296,6 +1586,7 @@ export function parseArgs(argv) {
     item: null,
     label: null,
     detail: null,
+    promoted: [],
     help: false,
   };
   const withValue = {
@@ -1310,6 +1601,12 @@ export function parseArgs(argv) {
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
     const [flag, inline] = argument.split("=");
+    if (flag === "--promoted") {
+      const value = inline ?? argv[(index += 1)];
+      if (value === undefined) throw new SweepFailure("cli:missing-value", `${flag} needs a value`);
+      options.promoted.push(value);
+      continue;
+    }
     if (Object.prototype.hasOwnProperty.call(withValue, flag)) {
       const value = inline ?? argv[(index += 1)];
       if (value === undefined) throw new SweepFailure("cli:missing-value", `${flag} needs a value`);
@@ -1382,6 +1679,14 @@ export async function main(argv) {
           : clearBaselineBlocker(state, { gate: options.gate, item: options.item }, p.now());
       const target = writeSloState(p, next);
       console.log(`update-sweep: ${options.command} ${blockerId} in ${target}`);
+      return 0;
+    }
+    if (options.command === "record-promotion") {
+      const outcome = await recordPromotion(p, {
+        promoted: options.promoted,
+        json: options.json,
+      });
+      if (options.json) p.out(JSON.stringify(outcome, null, 2));
       return 0;
     }
     if (options.command !== "survey" && options.command !== "run") {

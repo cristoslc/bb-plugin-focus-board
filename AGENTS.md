@@ -44,7 +44,7 @@ non-blocking report, never a safety gate. The text a nightly run follows is
 
 ## Update sweep
 
-**The mechanical update-sweep survey is `node scripts/update-sweep.mjs run --dry-run`.** It owns preflight, the audit/outdated/pin/PR survey, update classification, the required deterministic gate chain, automated retry ownership (`retryContinuation`), update-promotion SLOs (`UPDATE_PROMOTION_SLOS`), durable first-seen clocks and staleness/overdue checks, and the report; the agent keeps the wave decisions and runs the gates and merges, with a green deterministic chain as the complete authority and a red gate blocking that update cleanly (never an operator escalation; operator ruling 2026-12-22). SLO state lives outside the checkout at `~/.local/state/focus-board/update-sweep-slo.json` (override `UPDATE_SWEEP_STATE_FILE` or `--state`), so it survives fresh worktrees and re-reporting never resets an item's clock. Any overdue item suppresses the quiet no-op and forces the report to name what is overdue and by how long. A baseline gate red on pristine `origin/dev` is repaired in the same run when the fix fits, or recorded as a continuation plus `record-blocker` state owned by the scheduled `focus-board update sweep` automation (`auto_5obfbtii6ps`, next cron run) so it retries automatically. The text a scheduled sweep run follows is `docs/maintenance/update-sweep-commission.md`.
+**The mechanical update-sweep survey is `node scripts/update-sweep.mjs run --dry-run`; the landed-promotion bullet is `node scripts/update-sweep.mjs record-promotion --promoted <name>@<from>-><to>`.** It owns preflight, the audit/outdated/pin/PR survey, update classification, the required deterministic gate chain, automated retry ownership (`retryContinuation`), update-promotion SLOs (`UPDATE_PROMOTION_SLOS`), durable first-seen clocks and staleness/overdue checks, and the report; the agent keeps the wave decisions and runs the gates and merges, with a green deterministic chain as the complete authority and a red gate blocking that update cleanly (never an operator escalation; operator ruling 2026-12-22). SLO state lives outside the checkout at `~/.local/state/focus-board/update-sweep-slo.json` (override `UPDATE_SWEEP_STATE_FILE` or `--state`), so it survives fresh worktrees and re-reporting never resets an item's clock. Any overdue item suppresses the quiet no-op and forces the report to name what is overdue and by how long. A baseline gate red on pristine `origin/dev` is repaired in the same run when the fix fits, or recorded as a continuation plus `record-blocker` state owned by the scheduled `focus-board update sweep` automation (`auto_5obfbtii6ps`, next cron run) so it retries automatically. The text a scheduled sweep run follows is `docs/maintenance/update-sweep-commission.md`.
 
 Landing work on `dev`: **every thread rebases its worktree onto `dev`, then
 ships through a pull request on the remote — no thread merges into `dev`
@@ -74,7 +74,11 @@ The bold lead is also the What's-new line: the modal (dev and released
 alike) shows only each bullet's lead plus its sub-bullets' first sentences,
 so the lead must name the bullet's feature surface and read standalone for
 a first-time reader ("Re-searching an Openverse query…" named nothing its
-reader could place). The modal groups by feature surface: optional
+reader could place). Landed dependency promotions are the deliberate
+exception to the user-facing-bullet rule: run
+`node scripts/update-sweep.mjs record-promotion --promoted <name>@<from>-><to>`
+after a sweep promotion lands so `CHANGELOG.md` carries the deterministic
+`#### Dependencies` bullet and the nightly release triggers. The modal groups by feature surface: optional
 `#### <surface>` level-4 headings inside the `[Unreleased]` group, placed
 between bullets never inside them, tag the bullets that follow and persist
 across the Added/Changed/Fixed lines, and the modal merges same-surface
