@@ -11,6 +11,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+## [1.8.12] - 2026-12-28
+
+### Added
+
+### Changed
+
+### Fixed
+
 #### The board
 
 - **A family card stays in its lane while a finished child's report reaches its parent.** A child that finishes unread holds the family in Working for five seconds, and a report that never comes lets Unread land when the window closes.
