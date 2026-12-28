@@ -283,14 +283,17 @@ release or update safe.
   fails the stage red.
 - The visual-style review is separate and non-blocking: run
   `npm run style-review` after the chain; it dispatches the shots with the
-  verified vision models (`cove/infinite:small:vision`, then
-  `kimi-k2.7-code:cloud`, `kimi`, `cove/vision:super-ultra-heavy`) and writes
-  `docs/release-safety/style-verdicts.txt`. Missing `llm` or every erroring
-  dispatch is recorded as unavailable; SHOT-OK/SHOT-BROKEN lines are style
-  notes for the report card and follow-ups, not gates. A style note never
-  blocks a release and never escalates to the operator; a functional defect it
-  notices must become a deterministic test, UAT step, live-smoke check, or
-  release-shots evidence check.
+  verified vision models (`cove/vision:super-ultra-heavy`, then
+  `cove/vision:heavy`, `cove/vision:standard`) and writes
+  `docs/release-safety/style-verdicts.txt`. `STYLE_REVIEW_MODELS` overrides
+  the list. Each model dispatch is bounded by `STYLE_REVIEW_TIMEOUT_MS`
+  (120000ms default, killed with SIGKILL); a timeout falls through to the next
+  model. Missing `llm`, a timeout, or every erroring dispatch is recorded as
+  unavailable; SHOT-OK/SHOT-BROKEN lines are style notes for the report card
+  and follow-ups, not gates. A style note never blocks a release and never
+  escalates to the operator; a functional defect it notices must become a
+  deterministic test, UAT step, live-smoke check, or release-shots evidence
+  check.
 - Each gate run verifies the harness answering its fixed port belongs to
   this run before anything is captured: the shared starter
   (`scripts/uat/harness.mjs`) hands its vite a per-run identity token and

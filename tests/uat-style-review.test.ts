@@ -7,7 +7,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { parseStyleVerdicts, runStyleReview } from "../scripts/uat/style-review.mjs";
+import {
+  DEFAULT_DISPATCH_TIMEOUT_MS,
+  STYLE_MODELS,
+  defaultExec,
+  parseStyleVerdicts,
+  runStyleReview,
+} from "../scripts/uat/style-review.mjs";
 
 const created: string[] = [];
 afterEach(() => {
@@ -20,6 +26,32 @@ function shotsDir(...names: string[]) {
   for (const name of names) writeFileSync(join(dir, name), "png");
   return dir;
 }
+
+describe("STYLE_MODELS", () => {
+  it("puts the verified working vision model first and drops unknown or unconfigured entries", () => {
+    expect(STYLE_MODELS[0]).toBe("cove/vision:super-ultra-heavy");
+    expect(STYLE_MODELS).toContain("cove/vision:heavy");
+    expect(STYLE_MODELS).not.toContain("kimi");
+    expect(STYLE_MODELS).not.toContain("kimi-k2.7-code:cloud");
+    expect(STYLE_MODELS).not.toContain("cove/infinite:small:vision");
+  });
+
+  it("declares a bounded default dispatch timeout", () => {
+    expect(DEFAULT_DISPATCH_TIMEOUT_MS).toBeGreaterThan(0);
+    expect(Number.isFinite(DEFAULT_DISPATCH_TIMEOUT_MS)).toBe(true);
+  });
+});
+
+describe("defaultExec", () => {
+  it("kills a hanging command at the timeout and reports ETIMEDOUT", () => {
+    const started = Date.now();
+    const result = defaultExec(process.execPath, ["-e", "setTimeout(() => {}, 10000)"], 50);
+    const elapsed = Date.now() - started;
+    expect(result.error?.code).toBe("ETIMEDOUT");
+    expect(result.status).not.toBe(0);
+    expect(elapsed).toBeLessThan(2000);
+  });
+});
 
 describe("parseStyleVerdicts", () => {
   it("parses verdict lines and marks missing files unverified", () => {
@@ -145,6 +177,104 @@ describe("runStyleReview", () => {
     expect(result.failures.join(" ")).toContain("model-a");
   });
 
+  it("uses the default model list with the verified working model first when no override is set", () => {
+    const dir = shotsDir("board-desktop.png");
+    const out = join(dir, "style-verdicts.txt");
+    const previous = process.env.STYLE_REVIEW_MODELS;
+    delete process.env.STYLE_REVIEW_MODELS;
+    const calls: string[] = [];
+    try {
+      const result = runStyleReview({
+        shotsDir: dir,
+        outFile: out,
+        exec: (_command: string, args: string[]) => {
+          calls.push(args[1]);
+          return {
+            status: 0,
+            stdout: "board-desktop.png: SHOT-OK - fine\n",
+            stderr: "",
+            error: null,
+          };
+        },
+        log: () => {},
+        warn: () => {},
+      });
+      expect(calls).toEqual([STYLE_MODELS[0]]);
+      expect(result).toMatchObject({ available: true, model: STYLE_MODELS[0] });
+    } finally {
+      if (previous === undefined) delete process.env.STYLE_REVIEW_MODELS;
+      else process.env.STYLE_REVIEW_MODELS = previous;
+    }
+  });
+
+  it("honors STYLE_REVIEW_MODELS override and STYLE_REVIEW_TIMEOUT_MS", () => {
+    const dir = shotsDir("board-desktop.png");
+    const out = join(dir, "style-verdicts.txt");
+    const previousModels = process.env.STYLE_REVIEW_MODELS;
+    const previousTimeout = process.env.STYLE_REVIEW_TIMEOUT_MS;
+    process.env.STYLE_REVIEW_MODELS = "override-a, override-b";
+    process.env.STYLE_REVIEW_TIMEOUT_MS = "1234";
+    const calls: Array<{ model: string; timeoutMs: number | undefined }> = [];
+    try {
+      const result = runStyleReview({
+        shotsDir: dir,
+        outFile: out,
+        exec: (_command: string, args: string[], timeoutMs?: number) => {
+          calls.push({ model: args[1], timeoutMs });
+          return {
+            status: 0,
+            stdout: "board-desktop.png: SHOT-OK - fine\n",
+            stderr: "",
+            error: null,
+          };
+        },
+        log: () => {},
+        warn: () => {},
+      });
+      expect(calls).toEqual([{ model: "override-a", timeoutMs: 1234 }]);
+      expect(result).toMatchObject({ available: true, model: "override-a" });
+    } finally {
+      if (previousModels === undefined) delete process.env.STYLE_REVIEW_MODELS;
+      else process.env.STYLE_REVIEW_MODELS = previousModels;
+      if (previousTimeout === undefined) delete process.env.STYLE_REVIEW_TIMEOUT_MS;
+      else process.env.STYLE_REVIEW_TIMEOUT_MS = previousTimeout;
+    }
+  });
+
+  it("passes the timeout to every dispatch and falls through when a model times out", () => {
+    const dir = shotsDir("board-desktop.png");
+    const out = join(dir, "style-verdicts.txt");
+    const calls: Array<{ model: string; timeoutMs: number | undefined }> = [];
+    const result = runStyleReview({
+      shotsDir: dir,
+      outFile: out,
+      models: ["slow-model", "fast-model"],
+      timeoutMs: 75,
+      exec: (_command: string, args: string[], timeoutMs?: number) => {
+        calls.push({ model: args[1], timeoutMs });
+        if (args[1] === "slow-model") {
+          const error = Object.assign(new Error("spawnSync llm ETIMEDOUT"), { code: "ETIMEDOUT" });
+          return { status: 1, stdout: "", stderr: "", error };
+        }
+        return {
+          status: 0,
+          stdout: "board-desktop.png: SHOT-OK - fine\n",
+          stderr: "",
+          error: null,
+        };
+      },
+      log: () => {},
+      warn: () => {},
+    });
+    expect(calls).toEqual([
+      { model: "slow-model", timeoutMs: 75 },
+      { model: "fast-model", timeoutMs: 75 },
+    ]);
+    expect(result).toMatchObject({ available: true, model: "fast-model" });
+    expect(result.failures.join(" ")).toContain("slow-model: timed out after 75ms");
+    expect(readFileSync(out, "utf8")).toContain("model fast-model");
+  });
+
   it("records unavailable and never throws when every vision dispatch fails", () => {
     const dir = shotsDir("board-desktop.png");
     const out = join(dir, "style-verdicts.txt");
@@ -159,6 +289,34 @@ describe("runStyleReview", () => {
     expect(result).toMatchObject({ available: false, model: null });
     expect(result.reason).toContain("every vision dispatch failed");
     expect(readFileSync(out, "utf8")).toContain("style-review: UNAVAILABLE");
+  });
+
+  it("records unavailable when every dispatch times out", () => {
+    const dir = shotsDir("board-desktop.png");
+    const out = join(dir, "style-verdicts.txt");
+    const warned: string[] = [];
+    const result = runStyleReview({
+      shotsDir: dir,
+      outFile: out,
+      models: ["model-a", "model-b"],
+      timeoutMs: 25,
+      exec: () => {
+        const error = Object.assign(new Error("spawnSync llm ETIMEDOUT"), { code: "ETIMEDOUT" });
+        return { status: 1, stdout: "", stderr: "", error };
+      },
+      log: () => {},
+      warn: (line: string) => warned.push(line),
+    });
+    expect(result).toMatchObject({ available: false, model: null });
+    expect(result.failures).toEqual([
+      "model-a: timed out after 25ms",
+      "model-b: timed out after 25ms",
+    ]);
+    expect(result.reason).toContain("every vision dispatch failed");
+    expect(readFileSync(out, "utf8")).toContain(
+      "style-review: UNAVAILABLE - every vision dispatch failed: model-a: timed out after 25ms; model-b: timed out after 25ms",
+    );
+    expect(warned).toHaveLength(2);
   });
 
   it("records unavailable when there are no screenshots to review", () => {
