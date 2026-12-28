@@ -65,6 +65,63 @@ describe("runStyleReview", () => {
     expect(readFileSync(out, "utf8")).toContain("pane-phone.png: SHOT-BROKEN");
   });
 
+  it("passes one -a flag per screenshot so llm accepts the attachment argv", () => {
+    const dir = shotsDir("board-desktop.png", "pane-phone.png");
+    const out = join(dir, "style-verdicts.txt");
+    const calls: Array<{ command: string; args: string[] }> = [];
+    runStyleReview({
+      shotsDir: dir,
+      outFile: out,
+      models: ["model-a"],
+      exec: (command: string, args: string[]) => {
+        calls.push({ command, args });
+        return {
+          status: 0,
+          stdout: "board-desktop.png: SHOT-OK - clean\npane-phone.png: SHOT-OK - clean\n",
+          stderr: "",
+          error: null,
+        };
+      },
+      log: () => {},
+      warn: () => {},
+    });
+    expect(calls).toHaveLength(1);
+    const { command, args } = calls[0];
+    expect(command).toBe("llm");
+    expect(args.slice(0, 4)).toEqual(["-m", "model-a", "-f", expect.stringMatching(/prompt\.txt$/u)]);
+    expect(args.slice(4)).toEqual([
+      "-a",
+      join(dir, "board-desktop.png"),
+      "-a",
+      join(dir, "pane-phone.png"),
+    ]);
+    expect(args).toHaveLength(8);
+  });
+
+  it("names the attached screenshots in the prompt in attachment order", () => {
+    const dir = shotsDir("board-desktop.png", "pane-phone.png");
+    const out = join(dir, "style-verdicts.txt");
+    let prompt = "";
+    runStyleReview({
+      shotsDir: dir,
+      outFile: out,
+      models: ["model-a"],
+      exec: (_command: string, args: string[]) => {
+        prompt = readFileSync(args[3], "utf8");
+        return {
+          status: 0,
+          stdout: "board-desktop.png: SHOT-OK - clean\npane-phone.png: SHOT-OK - clean\n",
+          stderr: "",
+          error: null,
+        };
+      },
+      log: () => {},
+      warn: () => {},
+    });
+    expect(prompt).toContain("1. board-desktop.png");
+    expect(prompt).toContain("2. pane-phone.png");
+  });
+
   it("falls back to the next model when a dispatch errors", () => {
     const dir = shotsDir("board-desktop.png");
     const out = join(dir, "style-verdicts.txt");
