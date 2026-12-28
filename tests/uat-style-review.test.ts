@@ -3,14 +3,18 @@
  * judgment is reported, never a gate and never an operator escalation. A
  * missing or failing vision dispatch records itself as unavailable.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   DEFAULT_DISPATCH_TIMEOUT_MS,
+  STYLE_GATE_EXIT_CODES,
   STYLE_MODELS,
   defaultExec,
+  evaluateStyleGate,
   parseStyleVerdicts,
   runStyleReview,
 } from "../scripts/uat/style-review.mjs";
@@ -336,5 +340,100 @@ describe("runStyleReview", () => {
     expect(result.available).toBe(false);
     expect(result.reason).toContain("does not exist");
     expect(readFileSync(out, "utf8")).toContain("UNAVAILABLE");
+  });
+});
+
+describe("breaking-migration style gate", () => {
+  it("passes only when every shot has a real SHOT-OK verdict", () => {
+    expect(
+      evaluateStyleGate({
+        available: true,
+        verdicts: [
+          { shot: "a.png", verdict: "SHOT-OK", reason: "clean" },
+          { shot: "b.png", verdict: "SHOT-OK", reason: "clean" },
+        ],
+      }),
+    ).toMatchObject({ pass: true, exitCode: STYLE_GATE_EXIT_CODES.pass, gate: "style-review:pass" });
+  });
+
+  it("blocks with exit 2 when the review is unavailable", () => {
+    const verdict = evaluateStyleGate({
+      available: false,
+      verdicts: [],
+      reason: "every vision dispatch failed: model-a: timed out after 120000ms",
+    });
+    expect(verdict).toMatchObject({
+      pass: false,
+      exitCode: STYLE_GATE_EXIT_CODES.unavailable,
+      gate: "style-review:unavailable",
+    });
+    expect(verdict.reason).toContain("every vision dispatch failed");
+  });
+
+  it("blocks with exit 1 on any SHOT-BROKEN finding even alongside SHOT-OK shots", () => {
+    const verdict = evaluateStyleGate({
+      available: true,
+      verdicts: [
+        { shot: "a.png", verdict: "SHOT-OK", reason: "clean" },
+        { shot: "b.png", verdict: "SHOT-BROKEN", reason: "caption overlaps" },
+      ],
+    });
+    expect(verdict).toMatchObject({
+      pass: false,
+      exitCode: STYLE_GATE_EXIT_CODES.shotBroken,
+      gate: "style-review:shot-broken",
+    });
+    expect(verdict.broken.map((entry: { shot: string }) => entry.shot)).toEqual(["b.png"]);
+  });
+
+  it("blocks with exit 3 when a shot has no real verdict line", () => {
+    const verdict = evaluateStyleGate({
+      available: true,
+      verdicts: [
+        { shot: "a.png", verdict: "SHOT-OK", reason: "clean" },
+        { shot: "b.png", verdict: "UNVERIFIED", reason: "missing verdict line" },
+      ],
+    });
+    expect(verdict).toMatchObject({
+      pass: false,
+      exitCode: STYLE_GATE_EXIT_CODES.unverified,
+      gate: "style-review:unverified",
+    });
+    expect(verdict.unverified.map((entry: { shot: string }) => entry.shot)).toEqual(["b.png"]);
+  });
+
+  it("keeps the default CLI non-blocking while --gate exits with the documented codes", () => {
+    const dir = shotsDir("board-desktop.png");
+    const out = join(dir, "style-verdicts.txt");
+    const binDir = mkdtempSync(join(tmpdir(), "style-review-bin-"));
+    created.push(binDir);
+    const fakeLlm = join(binDir, "llm");
+    writeFileSync(
+      fakeLlm,
+      "#!/usr/bin/env node\nprocess.stdout.write(process.env.FAKE_LLM_OUTPUT ?? \"\");\nprocess.exit(Number(process.env.FAKE_LLM_EXIT ?? \"0\"));\n",
+    );
+    chmodSync(fakeLlm, 0o755);
+    const script = fileURLToPath(new URL("../scripts/uat/style-review.mjs", import.meta.url));
+    const runCli = (args: string[], env: Record<string, string>) =>
+      spawnSync(process.execPath, [script, ...args, "--shots", dir, "--out", out], {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          PATH: `${binDir}:${process.env.PATH}`,
+          STYLE_REVIEW_MODELS: "model-a",
+          ...env,
+        },
+      });
+
+    const broken = "board-desktop.png: SHOT-BROKEN - cramped caption\n";
+    expect(runCli([], { FAKE_LLM_OUTPUT: broken }).status).toBe(0);
+    expect(readFileSync(out, "utf8")).toContain("SHOT-BROKEN");
+    expect(runCli(["--gate"], { FAKE_LLM_OUTPUT: "board-desktop.png: SHOT-OK - clean\n" }).status).toBe(0);
+    expect(runCli(["--gate"], { FAKE_LLM_OUTPUT: broken }).status).toBe(STYLE_GATE_EXIT_CODES.shotBroken);
+    expect(runCli(["--gate"], { FAKE_LLM_EXIT: "1" }).status).toBe(STYLE_GATE_EXIT_CODES.unavailable);
+    expect(readFileSync(out, "utf8")).toContain("style-review: UNAVAILABLE");
+    expect(runCli(["--gate"], { FAKE_LLM_OUTPUT: "no verdict lines here\n" }).status).toBe(
+      STYLE_GATE_EXIT_CODES.unverified,
+    );
   });
 });

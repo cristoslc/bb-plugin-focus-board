@@ -386,9 +386,80 @@ describe("deterministic gate chain", () => {
     expect(tooling).toEqual(["test", "typecheck", "build", "gates"]);
     const shipped = planUpdateGates({ touchesShipped: true }).map((gate: { name: string }) => gate.name);
     expect(shipped).toEqual(["test", "typecheck", "build", "gates", "release-safety"]);
+    expect(shipped).not.toContain("style-review");
     expect(UPDATE_GATE_CHAIN.find((gate: { name: string }) => gate.name === "release-safety")).toMatchObject({
       command: "npm run release-safety",
     });
+  });
+
+  it("requires release-safety and the gating style-review pass for a breaking migration even when it does not touch shipped code", () => {
+    const breaking = planUpdateGates({ touchesShipped: false, breakingMigration: true });
+    expect(breaking.map((gate: { name: string }) => gate.name)).toEqual([
+      "test",
+      "typecheck",
+      "build",
+      "gates",
+      "release-safety",
+      "style-review",
+    ]);
+    expect(breaking.find((gate: { name: string }) => gate.name === "style-review")).toMatchObject({
+      command: "npm run style-review -- --gate",
+    });
+    expect(
+      planUpdateGates({ touchesShipped: true, breakingMigration: true }).map((gate: { name: string }) => gate.name),
+    ).toEqual(["test", "typecheck", "build", "gates", "release-safety", "style-review"]);
+  });
+
+  it("still skips release-safety and style-review for a non-breaking update that does not touch shipped code", () => {
+    const tooling = planUpdateGates({ touchesShipped: false, breakingMigration: false });
+    expect(tooling.map((gate: { name: string }) => gate.name)).toEqual(["test", "typecheck", "build", "gates"]);
+  });
+
+  it("blocks a breaking migration with a named style-review gate and exit code on UNAVAILABLE or SHOT-BROKEN, never escalating", () => {
+    const base = [
+      { name: "test", code: 0 },
+      { name: "typecheck", code: 0 },
+      { name: "build", code: 0 },
+      { name: "gates", code: 0 },
+      { name: "release-safety", code: 0 },
+    ];
+    const unavailable = evaluateGateResults([...base, { name: "style-review", code: 2 }]);
+    expect(unavailable).toEqual({
+      merge: false,
+      blockedBy: [
+        { gate: "style-review", exitCode: 2, reason: "update-sweep:gate:style-review:exit-2" },
+      ],
+      escalation: null,
+    });
+    const broken = evaluateGateResults([...base, { name: "style-review", code: 1 }]);
+    expect(broken.merge).toBe(false);
+    expect(broken.escalation).toBeNull();
+    expect(broken.blockedBy).toEqual([
+      { gate: "style-review", exitCode: 1, reason: "update-sweep:gate:style-review:exit-1" },
+    ]);
+    const continuation = retryContinuation({
+      name: "hono",
+      current: "4.0.0",
+      target: "5.0.0",
+      gate: "style-review",
+      exitCode: 2,
+    });
+    expect(continuation).toMatchObject({
+      gate: "style-review",
+      exitCode: 2,
+      automationOwner: DEFAULT_SWEEP_AUTOMATION.name,
+      automationId: DEFAULT_SWEEP_AUTOMATION.id,
+      requiresOperator: false,
+    });
+  });
+
+  it("evaluates a green breaking migration plan as mergeable with both gates exit 0", () => {
+    const results = planUpdateGates({ touchesShipped: false, breakingMigration: true }).map(
+      (gate: { name: string }) => ({ name: gate.name, code: 0 }),
+    );
+    expect(results.map((entry: { name: string }) => entry.name)).toContain("release-safety");
+    expect(results.map((entry: { name: string }) => entry.name)).toContain("style-review");
+    expect(evaluateGateResults(results)).toEqual({ merge: true, blockedBy: [], escalation: null });
   });
 
   it("records every blocked update with the scheduled automation owner and next retry, never operator action", () => {
@@ -724,6 +795,9 @@ describe("the sweep against a fixture repo", () => {
     expect(text).toContain("preflight: ready to sweep");
     expect(text).toContain("Safe automation — deterministic gates before any merge");
     expect(text).toContain("`npm run release-safety`");
+    expect(text).toContain("breaking-migration");
+    expect(text).toContain("UAT");
+    expect(text).toContain("`npm run style-review -- --gate`");
     expect(text).toContain("Automated retry ownership");
     expect(text).toContain("focus-board update sweep (auto_5obfbtii6ps)");
     expect(text).toContain("First-seen clocks live in the durable SLO state file outside the checkout");

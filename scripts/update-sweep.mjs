@@ -437,15 +437,29 @@ export const UPDATE_GATE_CHAIN = [
   {
     name: "release-safety",
     command: "npm run release-safety",
-    when: "shipped-or-runtime",
+    when: "shipped-runtime-or-breaking-migration",
+  },
+  {
+    name: "style-review",
+    command: "npm run style-review -- --gate",
+    when: "breaking-migration",
   },
 ];
 
-/** The exact gate list a candidate update must pass before it may merge. */
-export function planUpdateGates({ touchesShipped = false } = {}) {
-  return UPDATE_GATE_CHAIN.filter(
-    (gate) => gate.when === "always" || (gate.when === "shipped-or-runtime" && touchesShipped),
-  ).map((gate) => ({ name: gate.name, command: gate.command }));
+/**
+ * The exact gate list a candidate update must pass before it may merge.
+ * A breaking migration always requires the full release-safety chain
+ * (every UAT suite, live smoke, release shots) plus the explicit gating
+ * visual pass, even when it touches no shipped code. The style gate stays
+ * off every other update class.
+ */
+export function planUpdateGates({ touchesShipped = false, breakingMigration = false } = {}) {
+  return UPDATE_GATE_CHAIN.filter((gate) => {
+    if (gate.when === "always") return true;
+    if (gate.when === "shipped-runtime-or-breaking-migration") return touchesShipped || breakingMigration;
+    if (gate.when === "breaking-migration") return breakingMigration;
+    return false;
+  }).map((gate) => ({ name: gate.name, command: gate.command }));
 }
 
 /**
@@ -566,7 +580,7 @@ export const UPDATE_PROMOTION_SLOS = Object.freeze([
     class: "breaking-migration",
     label: "Breaking migrations",
     sloHours: 720,
-    action: "complete the migration when it fits this run, otherwise keep the continuation active",
+    action: "complete the migration when it fits this run with a green release-safety chain (every UAT suite and live smoke) and a gating style-review pass (zero SHOT-BROKEN), otherwise keep the continuation active",
   },
   {
     class: "pin-or-doc-drift",
@@ -1489,6 +1503,9 @@ export function renderReport(survey) {
   }
   lines.push(
     "- shipped behavior or runtime dependencies: `npm run release-safety` (runs tests, typecheck, build, gates, every UAT suite, the live smoke with automatic host provisioning, and the release screenshots with deterministic evidence checks)",
+  );
+  lines.push(
+    "- breaking migrations (`breaking-migration`): require the full `npm run release-safety` chain (every UAT suite in `tests/manual`, the live smoke, and the release shots) plus the explicit gating visual pass `npm run style-review -- --gate`; style-review exit 1 (SHOT-BROKEN), exit 2 (UNAVAILABLE), or exit 3 (UNVERIFIED) blocks that migration cleanly by named gate and exit code, never as an operator escalation",
   );
   lines.push(
     "",
