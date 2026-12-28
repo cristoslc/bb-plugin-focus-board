@@ -14,7 +14,8 @@
  * Usage:
  *   node scripts/uat/style-review.mjs [--shots <dir>] [--out <file>]
  *
- * Honors STYLE_REVIEW_SHOTS, STYLE_REVIEW_OUT, STYLE_REVIEW_MODELS.
+ * Honors STYLE_REVIEW_SHOTS, STYLE_REVIEW_OUT, STYLE_REVIEW_MODELS,
+ * STYLE_REVIEW_TIMEOUT_MS.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -24,13 +25,34 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
-/** The verified vision-dispatch fallbacks, in order (release.md section 2b). */
+/**
+ * Vision-dispatch models in order (release.md section 2b). The first entry is
+ * verified working on this host; the kimi entries are unconfigured/unknown
+ * here and cove/infinite:small:vision hangs on this host, so none belong in
+ * the default path. Override with STYLE_REVIEW_MODELS when needed.
+ */
 export const STYLE_MODELS = [
-  "cove/infinite:small:vision",
-  "kimi-k2.7-code:cloud",
-  "kimi",
   "cove/vision:super-ultra-heavy",
+  "cove/vision:heavy",
+  "cove/vision:standard",
 ];
+
+/** Bound for one model dispatch; a hang falls through to the next model. */
+export const DEFAULT_DISPATCH_TIMEOUT_MS = 120_000;
+
+function resolveTimeoutMs(explicitTimeoutMs) {
+  const raw = explicitTimeoutMs === undefined
+    ? (process.env.STYLE_REVIEW_TIMEOUT_MS ?? "").trim()
+    : explicitTimeoutMs;
+  if (raw === "" || raw === undefined) return DEFAULT_DISPATCH_TIMEOUT_MS;
+  const parsed = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    throw new Error(
+      `STYLE_REVIEW_TIMEOUT_MS must be a positive number of milliseconds (got "${raw}")`,
+    );
+  }
+  return Math.floor(parsed);
+}
 
 const STYLE_PROMPT = `You are reviewing Focus Board release screenshots for VISUAL STYLE only.
 This is a non-blocking advisory report, never a release safety gate.
@@ -41,8 +63,12 @@ or
 Use SHOT-BROKEN only for appearance or readability concerns: clipped or awkward text at a real width, visual overlap, muted contrast, or a collapsed-looking layout. Note that lanes continuing past the right edge under horizontal scrolling are normal on the board, and muted secondary text on a light theme is normal. Functional behavior (pane opening, board sections present, modal placement) is checked deterministically elsewhere, so do not fail on it here.
 List every image by its exact file name.`;
 
-export function defaultExec(command, args) {
-  const result = spawnSync(command, args, { encoding: "utf8" });
+export function defaultExec(command, args, timeoutMs = DEFAULT_DISPATCH_TIMEOUT_MS) {
+  const result = spawnSync(command, args, {
+    encoding: "utf8",
+    timeout: resolveTimeoutMs(timeoutMs),
+    killSignal: "SIGKILL",
+  });
   return {
     status: result.status ?? 1,
     stdout: result.stdout ?? "",
@@ -86,6 +112,7 @@ export function runStyleReview({
     ? process.env.STYLE_REVIEW_MODELS.split(",").map((model) => model.trim()).filter(Boolean)
     : STYLE_MODELS,
   exec = defaultExec,
+  timeoutMs,
   log = console.log,
   warn = console.warn,
   exists = existsSync,
@@ -114,19 +141,27 @@ export function runStyleReview({
   const shotList = shots.map((shot, index) => `${index + 1}. ${shot}`).join("\n");
   writeFile(promptPath, `${STYLE_PROMPT}\n\nThe attached images are in this exact order:\n${shotList}\n`);
   const failures = [];
+  const dispatchTimeoutMs = resolveTimeoutMs(timeoutMs);
   try {
     for (const model of models) {
-      const result = exec("llm", [
-        "-m",
-        model,
-        "-f",
-        promptPath,
-        ...shots.flatMap((shot) => ["-a", join(shotsDir, shot)]),
-      ]);
+      const result = exec(
+        "llm",
+        [
+          "-m",
+          model,
+          "-f",
+          promptPath,
+          ...shots.flatMap((shot) => ["-a", join(shotsDir, shot)]),
+        ],
+        dispatchTimeoutMs,
+      );
       if (result.error || result.status !== 0 || String(result.stdout ?? "").trim() === "") {
-        const detail = result.error
-          ? String(result.error.message ?? result.error)
-          : String(result.stderr || result.stdout || "").trim().slice(0, 200) || `exit ${result.status}`;
+        const timedOut = result.error?.code === "ETIMEDOUT";
+        const detail = timedOut
+          ? `timed out after ${dispatchTimeoutMs}ms`
+          : result.error
+            ? String(result.error.message ?? result.error)
+            : String(result.stderr || result.stdout || "").trim().slice(0, 200) || `exit ${result.status}`;
         failures.push(`${model}: ${detail}`);
         warn(`style-review: dispatch ${model} failed (${detail})`);
         continue;
