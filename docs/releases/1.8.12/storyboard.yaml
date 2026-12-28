@@ -1,0 +1,12 @@
+version: 1.8.12
+demos:
+  - bullet: "**A family card stays in its lane while a finished child's report reaches its parent.**"
+    gif: docs/screenshots/release-demos/v1.8.12-family-lane-settle-window.gif
+    caption: "A child finishes unread and the family card holds Working while the report reaches its parent; a finish no report follows lands Unread when the five-second window closes."
+    steps:
+      - "goto ?groupBy=status&demo=1 — Family A rides in Working, lifted there by two running children"
+      - "one child's turn ends unread: the settle window holds the family card in Working instead of dropping it to Unread"
+      - "the completion report reaches the parent mid-window: the parent's turn starts and the card never moved"
+      - "the report turn ends read, the reply is read, and the remaining running child keeps the family in Working"
+      - "the last child's turn ends unread and no report follows: the hold keeps the card in Working, and when the window closes the card lands in Unread"
+skips: []
