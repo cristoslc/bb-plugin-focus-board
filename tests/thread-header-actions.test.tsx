@@ -1,28 +1,19 @@
 // @vitest-environment jsdom
-// The native-pane move's additive half (docs/plans/2026-11-17-native-
-// thread-pane.md §6.2 step 2): the Focus Board control the plugin
-// registers into bb's own thread-page header
-// (`experimental_threadHeaderAction`), carrying the board's Done, Snooze
-// and New-child actions onto every host-rendered thread page.
+// The native-pane move's header actions, now the host's declarative split
+// button (`app.slots.experimental_threadAction` with placement "header",
+// replacing the retired `experimental_threadHeaderAction` component slot):
 //
-// What is pinned here (the jsdom half; the live host half is the split
-// probe's evidence, docs/screenshots/probe-native-split-pane/):
-// - the registration: importing the app registers the slot with the
-//   expected id, title, and a component;
-// - the trigger: the plugin's own mark plus a caret, a menu name rather than
-//   a checkbox one, and no done state painted on it (the menu states it);
-// - the control renders ONE trigger that opens a popover with the three
-//   board-owned actions, and nothing else (rename/read/pin/archive stay on
-//   the native page);
-// - Done: the same `done_set` RPC the board writes through, optimistic in
-//   the popover, the row checked while the thread is done, and any toggle
-//   lifts a snooze first — the pane header's own semantics;
-// - Snooze: the SnoozeDialog both set and edit run through, `snooze_set`
-//   on a preset confirm, `snooze_clear` on the edit-mode remove;
-// - New child: the board's modal opens with the parent preset;
+// - the registration: three header actions in one group and order — Done is
+//   the main button, Snooze and New child thread are its menu rows — plus the
+//   app-wide overlay that mounts their dialogs;
+// - the labels: Done flips between Mark Done and Mark Not Done from the
+//   thread's plugin metadata; Snooze flips between Snooze… and Edit snooze…;
+// - the writes: Mark Done writes `done_set`, lifts a snooze first, moves
+//   nothing else; Snooze writes `snooze_set`/`snooze_clear` through the
+//   SnoozeDialog the overlay mounts; New child opens the board's modal preset
+//   to this thread;
 // - the realtime channels (`done-changed`, `snooze-changed`) refresh the
-//   control's view, so a flip on the board reaches the native page and
-//   back.
+//   labels, so a flip on the board reaches bb's own thread page and back.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
@@ -34,26 +25,122 @@ import {
   fakeRpcCalls,
   fakeThreadNavigations,
   fireRealtime,
-  registeredThreadHeaderAction,
+  registeredAppOverlays,
+  registeredThreadActions,
   resetFakePanelPushes,
   resetFakeRpcCalls,
   resetFakeThreadNavigations,
   seedFakeThreadMetadata,
   seedFakeThreads,
 } from "./helpers/app-fake-sdk";
+import {
+  resetThreadHeaderActionsForTests,
+  type HeaderActionData,
+} from "../components/thread-header-actions";
 
 const NOW = Date.now();
+const headerActions = registeredThreadActions.filter(
+  (registration) => registration.placement === "header",
+);
+const overlay = registeredAppOverlays.find(
+  (registration) => registration.id === "thread-action-dialogs",
+);
+
+function targetFor(threadId: string, projectId: string) {
+  return {
+    id: threadId,
+    projectId,
+    parentThreadId: null,
+    parentNotifications: "all",
+    archivedAt: null,
+    pinnedAt: null,
+    sectionId: null,
+    isUnread: false,
+    isHidden: false,
+    status: "idle",
+    environment: null,
+  };
+}
+
+/** The host's own evaluation: call each header registration's `useData` hook
+ *  for the on-screen thread header, then ask its pure `item` for the action the
+ *  split button draws. The buttons stand in for the host's chrome; the actions
+ *  and their overlay are the real plugin code. */
+function HeaderActionHarness({ threadId = "thr_x", projectId = "proj_a" }: {
+  threadId?: string;
+  projectId?: string;
+}) {
+  const target = targetFor(threadId, projectId);
+  const context = {
+    sdk: {},
+    navigate: { toThread: () => {}, toCompose: () => {}, toProject: () => {}, toPluginPanel: () => false },
+    panel: {},
+    composer: null,
+    threadRequests: { requestArchive: async () => {}, requestDelete: async () => {} },
+  };
+  const evaluated = headerActions.map((registration) => {
+    const data = registration.useData?.({
+      threadIds: [threadId],
+      experimental_threads: [target],
+    }) as HeaderActionData | undefined;
+    const action = registration.item?.({ ...context, thread: target, data }) ?? null;
+    return { registration, data, action };
+  });
+  const title = evaluated[0]?.data?.states[threadId]?.title ?? "";
+  const Overlay = overlay?.component;
+  return (
+    <>
+      <span data-testid="header-title">{title}</span>
+      <div role="group" aria-label="Focus Board thread actions">
+        {evaluated.map(({ registration, action }) =>
+          action === null ? null : (
+            <button
+              key={registration.id}
+              type="button"
+              data-header-action={registration.id}
+              data-action-icon={action.icon}
+              onClick={() => {
+                void action.run({ requestRename: () => {} });
+              }}
+            >
+              {action.label}
+            </button>
+          ),
+        )}
+      </div>
+      {Overlay === undefined ? null : <Overlay />}
+    </>
+  );
+}
+
+function mountHeader(threadId = "thr_x"): void {
+  render(<HeaderActionHarness threadId={threadId} />);
+}
+
+/** The picker's quick-pick buttons carry data-snooze-preset={kind}. */
+function presetButton(dialog: HTMLElement, kind: string): HTMLElement {
+  const button = dialog.querySelector(`[data-snooze-preset="${kind}"]`);
+  if (button === null) throw new Error(`missing snooze preset ${kind}`);
+  return button as HTMLElement;
+}
+
+/** The edit-mode footer's remove button (data-snooze-remove). */
+function removeButton(dialog: HTMLElement): HTMLElement {
+  const button = dialog.querySelector("[data-snooze-remove]");
+  if (button === null) throw new Error("missing snooze remove button");
+  return button as HTMLElement;
+}
 
 afterEach(() => {
   cleanup();
-  hostHeader?.remove();
-  hostHeader = null;
   resetFakeRpcCalls();
   resetFakeThreadNavigations();
   resetFakePanelPushes();
+  resetThreadHeaderActionsForTests();
 });
 
 beforeEach(() => {
+  resetThreadHeaderActionsForTests();
   seedFakeThreads([
     {
       id: "thr_x",
@@ -75,213 +162,106 @@ beforeEach(() => {
   seedFakeThreadMetadata("thr_x", {});
 });
 
-function mountControl(): void {
-  const Component = registeredThreadHeaderAction.component;
-  if (Component === undefined) throw new Error("app-fake-sdk: no thread header action registered");
-  render(<Component threadId="thr_x" projectId="proj_a" isCompactViewport={false} />);
-}
-
-/**
- * The host's own placement of the slot: inside a labelled group span, in the
- * thread page's header row. On macOS the desktop build gives that row
- * `transform: translateY(...)` (bb 0.50.1's `app-page-header-content-row`), and
- * a transformed ancestor is the containing block of every `position: fixed`
- * descendant. The row is modelled here so a popover that stays inside it can
- * be caught: its viewport coordinates would resolve against the row instead,
- * which parks the menu off screen (reported 2026-11-20).
- */
-let hostHeader: HTMLElement | null = null;
-
-function mountControlInHostHeader(): { row: HTMLElement } {
-  const Component = registeredThreadHeaderAction.component;
-  if (Component === undefined) throw new Error("app-fake-sdk: no thread header action registered");
-  const header = document.createElement("header");
-  header.innerHTML = [
-    '<div data-testid="app-page-header-content-row" style="transform: translateY(-2px)">',
-    '<div class="flex items-center gap-1"><span role="group"></span></div>',
-    "</div>",
-  ].join("");
-  document.body.append(header);
-  hostHeader = header;
-  const row = header.querySelector('[data-testid="app-page-header-content-row"]');
-  const slot = header.querySelector('span[role="group"]');
-  if (row === null || slot === null) throw new Error("host header fixture: missing row or slot");
-  render(<Component threadId="thr_x" projectId="proj_a" isCompactViewport={false} />, {
-    container: slot,
+describe("the thread-header action registrations", () => {
+  it("registers three header actions on one split button and one dialog overlay", () => {
+    expect(headerActions.map((registration) => registration.id)).toEqual([
+      "thread-done",
+      "thread-snooze",
+      "thread-new-child",
+    ]);
+    expect(headerActions.map((registration) => registration.group)).toEqual([
+      "focus-board",
+      "focus-board",
+      "focus-board",
+    ]);
+    expect(headerActions.map((registration) => registration.order)).toEqual([0, 1, 2]);
+    expect(headerActions.every((registration) => registration.placement === "header")).toBe(true);
+    expect(headerActions.map((registration) => registration.icon)).toEqual([
+      "Check",
+      "Clock",
+      "Fork",
+    ]);
+    expect(overlay?.component).toBeTypeOf("function");
   });
-  return { row };
-}
 
-/** The picker's quick-pick buttons carry data-snooze-preset={kind}. */
-function presetButton(dialog: HTMLElement, kind: string): HTMLElement {
-  const button = dialog.querySelector(`[data-snooze-preset="${kind}"]`);
-  if (button === null) throw new Error(`missing snooze preset ${kind}`);
-  return button as HTMLElement;
-}
-
-/** The edit-mode footer's remove button (data-snooze-remove). */
-function removeButton(dialog: HTMLElement): HTMLElement {
-  const button = dialog.querySelector("[data-snooze-remove]");
-  if (button === null) throw new Error("missing snooze remove button");
-  return button as HTMLElement;
-}
-
-/** The one inline trigger (the host's 48px chrome row constraint). */
-function trigger(): HTMLElement {
-  return screen.getByRole("button", { name: "Focus Board thread menu" });
-}
-
-async function openPopover(): Promise<void> {
-  fireEvent.click(trigger());
-  await screen.findByRole("menu");
-}
-
-/**
- * The menu's rows, in DOM order. Two roles because the base renders an action
- * row as `menuitem` and a state row (the done toggle's checked form) as
- * `menuitemradio`; a count of "the three entries" has to see both.
- */
-function menuEntries(): HTMLElement[] {
-  const menu = screen.getByRole("menu");
-  return Array.from(
-    menu.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]'),
-  );
-}
-
-function menuLabels(): string[] {
-  return menuEntries().map((entry) => entry.textContent ?? "");
-}
-
-/** The done row, by whichever label its current state carries. */
-function doneRow(): HTMLElement {
-  return screen.getByRole("menuitemradio", { name: /^Mark (Not )?Done$/ });
-}
-
-describe("the thread-header action registration", () => {
-  it("registers the slot with the board's id and title", () => {
-    expect(registeredThreadHeaderAction.id).toBe("thread-actions");
-    expect(registeredThreadHeaderAction.title).toBe("Focus Board thread actions");
-    expect(registeredThreadHeaderAction.component).toBeTypeOf("function");
-  });
-});
-
-describe("the control where the host puts it", () => {
-  it("keeps its popover out of the translated header row, and Done still runs from there", async () => {
-    const { row } = mountControlInHostHeader();
-    await openPopover();
-    const menu = screen.getByRole("menu");
-    // The row's transform re-anchors `position: fixed` (bb 0.50.1, macOS
-    // desktop), so a menu left inside it opens at row-x + its viewport left,
-    // off screen. Out of the row means the coordinates stay viewport ones.
-    expect(row.contains(menu)).toBe(false);
-    expect(document.body.contains(menu)).toBe(true);
-    fireEvent.click(doneRow());
+  it("the main button's label flips from the thread's metadata", async () => {
+    seedFakeThreadMetadata("thr_x", { done: { doneAt: new Date(NOW).toISOString() } });
+    mountHeader();
     await waitFor(() => {
-      const call = fakeRpcCalls().find((entry) => entry.method === "done_set");
-      expect(call).toMatchObject({ args: { threadId: "thr_x", done: true } });
+      const done = document.querySelector('[data-header-action="thread-done"]');
+      expect(done?.textContent).toBe("Mark Not Done");
+      expect(done?.getAttribute("data-action-icon")).toBe("CircleCheck");
+    });
+  });
+
+  it("labels an unsnoozed thread Snooze… and a snoozed one Edit snooze…", async () => {
+    seedFakeThreadMetadata("thr_x", {
+      snooze: { wakeAt: new Date(NOW + 3_600_000).toISOString(), setAt: new Date(NOW).toISOString() },
+    });
+    mountHeader();
+    await waitFor(() => {
+      expect(document.querySelector('[data-header-action="thread-snooze"]')?.textContent).toBe(
+        "Edit snooze…",
+      );
     });
   });
 });
 
-describe("the control on a native thread page", () => {
-  it("the trigger is the plugin's mark plus a caret, and reads as a menu", () => {
-    mountControl();
-    const control = trigger();
-    // The operator's report (2026-11-20): a checkbox says "toggle this", but
-    // the click opens a menu. The mark names the plugin; the caret names the
-    // menu.
-    expect(control.querySelector('[data-icon="FocusBoard"]')).not.toBeNull();
-    expect(control.querySelector('[data-icon="ChevronDown"]')).not.toBeNull();
-    expect(control.querySelector('[data-icon="Checkbox"]')).toBeNull();
-    expect(control.querySelector('[data-icon="CheckboxChecked"]')).toBeNull();
-    // A menu trigger's contract, kept from the checkbox build.
-    expect(control.getAttribute("aria-haspopup")).toBe("menu");
-    expect(control.getAttribute("aria-expanded")).toBe("false");
-    // The name describes the menu, and carries no done state: the trigger
-    // paints none, so naming one would tell a screen reader a state the
-    // sighted reader cannot see.
-    expect(control.getAttribute("aria-label")).toBe("Focus Board thread menu");
-    expect(control.getAttribute("aria-label")).not.toMatch(/done/i);
-  });
-
-  it("still reads as the same 28px ghost box the pane chrome uses", () => {
-    mountControl();
-    const control = trigger();
-    // The host's chrome row is 28px tall; the box class is the pane's own, so
-    // the control keeps sitting in that ladder (36px on a coarse pointer).
-    expect(control.className).toContain("h-[28px]");
-    expect(control.className).toContain("w-[28px]");
-    expect(control.className).toContain("max-md:pointer-coarse:h-[36px]");
-  });
-
-  it("renders one trigger whose popover carries exactly the three board-owned actions", async () => {
-    mountControl();
-    await openPopover();
-    expect(menuLabels()).toEqual(["Mark Done", "Snooze…", "New child thread…"]);
+describe("the actions on bb's native thread page", () => {
+  it("shows the board-owned actions in split-button order", async () => {
+    mountHeader();
+    await waitFor(() => expect(screen.getByTestId("header-title").textContent).toBe("The header thread"));
+    const group = screen.getByRole("group", { name: "Focus Board thread actions" });
+    expect(
+      within(group)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Mark Done", "Snooze…", "New child thread…"]);
   });
 
   it("marks done through the board's own RPC", async () => {
-    mountControl();
-    await openPopover();
-    fireEvent.click(doneRow());
+    mountHeader();
+    fireEvent.click(screen.getByRole("button", { name: "Mark Done" }));
     await waitFor(() => {
       const call = fakeRpcCalls().find((entry) => entry.method === "done_set");
       expect(call).toMatchObject({ args: { threadId: "thr_x", done: true } });
+    });
+    await waitFor(() => {
+      expect(document.querySelector('[data-header-action="thread-done"]')?.textContent).toBe(
+        "Mark Not Done",
+      );
     });
   });
 
   // bb's own thread page has no close lever a plugin may reach: the SDK's
-  // `experimental_useSidebarThreadActions` offers open/openNewThread/setPinned/
-  // setRead/rename/archive/requestDelete, `threads.paneAction` accepts only
-  // spotlight/maximize/restore/toggle, and `useSidebarSplitLayout()` is a read.
-  // `pane.close` exists as a host keybinding name and nothing more. So the
-  // pane's new close-after-Mark-Done stops at the board's own pane, and this
-  // surface keeps writing the mark and nothing else. Pinned so a future host
-  // lever arrives as a deliberate addition rather than a stray side effect.
+  // `threads.paneAction` accepts only spotlight/maximize/restore/toggle, and
+  // `useSidebarSplitLayout()` is a read. So the pane's new close-after-Mark-
+  // Done stops at the board's own pane, and this surface keeps writing the
+  // mark and nothing else. Pinned so a future host lever arrives as a
+  // deliberate addition rather than a stray side effect.
   it("closes nothing on bb's own thread page: the mark is the whole gesture", async () => {
-    mountControl();
-    await openPopover();
-    fireEvent.click(doneRow());
+    mountHeader();
+    fireEvent.click(screen.getByRole("button", { name: "Mark Done" }));
     await waitFor(() => {
       expect(fakeRpcCalls().some((entry) => entry.method === "done_set")).toBe(true);
     });
-    // No route change, no panel push, no host pane call: nothing in the plugin
-    // moved the operator off the page they were reading.
+    // No route change, no panel push: nothing in the plugin moved the operator
+    // off the page they were reading.
     expect(fakeThreadNavigations()).toEqual([]);
     expect(fakePanelPushes()).toEqual([]);
-  });
-
-  it("draws the done state as the menu row's check, not on the trigger", async () => {
-    seedFakeThreadMetadata("thr_x", { done: { doneAt: new Date(NOW).toISOString() } });
-    mountControl();
-    await openPopover();
-    // Done lives where it is acted on: the row is a checked radio and draws
-    // the popover base's state mark (the trailing Check, which the row styles
-    // `ml-auto`; the row's leading glyph is the action's own icon).
-    const row = screen.getByRole("menuitemradio", { name: "Mark Not Done" });
-    expect(row.getAttribute("aria-checked")).toBe("true");
-    expect(row.querySelector('[data-icon="Check"].ml-auto')).not.toBeNull();
-    // The trigger is the mark and its caret either way: no state glyph.
-    const control = trigger();
-    expect(control.querySelector('[data-icon="CheckboxChecked"]')).toBeNull();
-    expect(control.querySelector('[data-icon="Checkbox"]')).toBeNull();
-  });
-
-  it("leaves the done row unchecked, with no state mark, when the thread is not done", async () => {
-    mountControl();
-    await openPopover();
-    const row = screen.getByRole("menuitemradio", { name: "Mark Done" });
-    expect(row.getAttribute("aria-checked")).toBe("false");
-    expect(row.querySelector('[data-icon="Check"].ml-auto')).toBeNull();
   });
 
   it("lifts a snooze on a done toggle, the pane header's own rule", async () => {
     seedFakeThreadMetadata("thr_x", {
       snooze: { wakeAt: new Date(NOW + 3_600_000).toISOString(), setAt: new Date(NOW).toISOString() },
     });
-    mountControl();
-    await openPopover();
-    fireEvent.click(doneRow());
+    mountHeader();
+    await waitFor(() => {
+      expect(document.querySelector('[data-header-action="thread-snooze"]')?.textContent).toBe(
+        "Edit snooze…",
+      );
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Mark Done" }));
     await waitFor(() => {
       const methods = fakeRpcCalls().map((entry) => entry.method);
       expect(methods.indexOf("snooze_clear")).toBeGreaterThanOrEqual(0);
@@ -289,10 +269,10 @@ describe("the control on a native thread page", () => {
     });
   });
 
-  it("snoozes through the picker: a preset confirm writes snooze_set with a future wake", async () => {
-    mountControl();
-    await openPopover();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Snooze…" }));
+  it("snoozes through the overlay's picker: a preset confirm writes snooze_set with a future wake", async () => {
+    mountHeader();
+    await waitFor(() => expect(screen.getByTestId("header-title").textContent).toBe("The header thread"));
+    fireEvent.click(screen.getByRole("button", { name: "Snooze…" }));
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByText("Snooze thread");
     fireEvent.click(presetButton(dialog, "1h"));
@@ -302,15 +282,18 @@ describe("the control on a native thread page", () => {
       expect(wakeAt).toBeDefined();
       expect(Date.parse(wakeAt!)).toBeGreaterThan(Date.now());
     });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("edits an existing snooze: remove clears it", async () => {
     seedFakeThreadMetadata("thr_x", {
       snooze: { wakeAt: new Date(NOW + 3_600_000).toISOString(), setAt: new Date(NOW).toISOString() },
     });
-    mountControl();
-    await openPopover();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Edit snooze…" }));
+    mountHeader();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Edit snooze…" })).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Edit snooze…" }));
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByText("Edit snooze");
     fireEvent.click(removeButton(dialog));
@@ -320,20 +303,22 @@ describe("the control on a native thread page", () => {
   });
 
   it("opens the board's new-child modal preset to this thread", async () => {
-    mountControl();
-    await openPopover();
-    fireEvent.click(screen.getByRole("menuitem", { name: "New child thread…" }));
+    mountHeader();
+    await waitFor(() => expect(screen.getByTestId("header-title").textContent).toBe("The header thread"));
+    fireEvent.click(screen.getByRole("button", { name: "New child thread…" }));
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByText("New child thread");
-    // The parent preset names the thread this control's pane shows.
+    // The parent preset names the thread whose header action opened it.
     expect(within(dialog).getByText("The header thread")).toBeTruthy();
   });
 
-  it("refreshes its view from the realtime channels: a board-side done flip reaches the control", async () => {
-    mountControl();
-    await openPopover();
-    expect(menuLabels()).toContain("Mark Done");
-
+  it("refreshes its labels from the realtime channels: a board-side done flip reaches the page", async () => {
+    mountHeader();
+    await waitFor(() =>
+      expect(document.querySelector('[data-header-action="thread-done"]')?.textContent).toBe(
+        "Mark Done",
+      ),
+    );
     act(() => {
       seedFakeThreadMetadata("thr_x", {
         done: { doneAt: new Date(NOW).toISOString() },
@@ -341,10 +326,9 @@ describe("the control on a native thread page", () => {
       fireRealtime("done-changed", { threadId: "thr_x" });
     });
     await waitFor(() => {
-      // The row flips label AND state: a board-side flip lands as a checked
-      // "Mark Not Done".
-      const row = screen.getByRole("menuitemradio", { name: "Mark Not Done" });
-      expect(row.getAttribute("aria-checked")).toBe("true");
+      expect(document.querySelector('[data-header-action="thread-done"]')?.textContent).toBe(
+        "Mark Not Done",
+      );
     });
   });
 });

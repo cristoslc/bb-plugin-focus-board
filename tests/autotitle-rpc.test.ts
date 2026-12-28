@@ -805,13 +805,13 @@ describe("the probe titles from the thread's originating prompt", () => {
   });
 });
 
-describe("the originating-prompt read pages the timeline from the beginning", () => {
-  // The default (no-afterSequence) timeline call serves bb's LATEST-rows
-  // cache — live it returned only seq 9066-10188 of a 10k-sequence thread,
-  // so the "first" user row was the newest message. The read must anchor
-  // at the sequence floor: afterSequence 0 (events strictly above 0).
-  it("calls timeline with afterSequence 0 for the source thread", async () => {
-    const { callRpc, lastSourceTimelineArgs } = await setup({
+describe("the originating-prompt read pages older timeline cursors to the beginning", () => {
+  // The current timeline API has no event-sequence floor (afterSequence was
+  // removed): a parameterless call returns the latest page and the only way
+  // back is `timelinePage.olderCursor` → beforeAnchorId/beforeAnchorSeq. The
+  // read starts from that latest page with no cursor and walks back.
+  it("starts from the latest timeline page with no event-sequence floor", async () => {
+    const { callRpc, sourceTimelineCalls } = await setup({
       sourceTimeline: {
         rows: [
           { kind: "conversation", role: "user", sourceSeqStart: 1, text: "When renaming a thread, I'd like an emoji button" },
@@ -819,10 +819,15 @@ describe("the originating-prompt read pages the timeline from the beginning", ()
       },
     });
     await callRpc("thread_autotitle", { threadId: "thr_x" });
-    expect(lastSourceTimelineArgs()).toMatchObject({ threadId: "thr_x", afterSequence: "0" });
+    const calls = sourceTimelineCalls();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ threadId: "thr_x" });
+    expect(Object.hasOwn(calls[0], "afterSequence")).toBe(false);
+    expect(calls[0].beforeAnchorId).toBeUndefined();
+    expect(calls[0].beforeAnchorSeq).toBeUndefined();
   });
 
-  it("titles from the anchored first page's oldest user row", async () => {
+  it("titles from the oldest user row of the first page", async () => {
     const { callRpc, lastServiceCall } = await setup({
       sourceTimeline: {
         rows: [
@@ -862,8 +867,14 @@ describe("the originating-prompt walk covers long threads", () => {
     const prompt = (lastServiceCall()!.input as { prompt: string }).prompt;
     expect(prompt).toContain("emoji button");
     expect(prompt).not.toContain("much later question");
-    // The second call must carry page one's olderCursor as the anchor.
-    expect(sourceTimelineCalls().map((c) => c.beforeAnchorSeq)).toEqual([undefined, "9000"]);
+    // The second call must carry page one's olderCursor as the anchor, and
+    // neither page may send the retired event-sequence floor.
+    const calls = sourceTimelineCalls();
+    expect(calls.map((c) => ({ id: c.beforeAnchorId, seq: c.beforeAnchorSeq }))).toEqual([
+      { id: undefined, seq: undefined },
+      { id: "timeline-window:9000", seq: "9000" },
+    ]);
+    expect(calls.every((call) => !Object.hasOwn(call, "afterSequence"))).toBe(true);
   });
 
   it("falls back to prompt history when the walk never reaches the beginning", async () => {

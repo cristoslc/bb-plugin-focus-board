@@ -9,6 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+#### The thread header
+
+- **The Focus Board actions on bb's own thread page are a split button: Mark Done is one click, with Snooze and New child thread in its menu.** Its label flips to Mark Not Done when the thread is done, and on phones the actions fold into bb's thread menu.
+
 ### Fixed
 
 ## [1.8.12] - 2026-12-28

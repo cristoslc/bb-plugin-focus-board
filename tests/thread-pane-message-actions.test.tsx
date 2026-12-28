@@ -1,22 +1,29 @@
 // @vitest-environment jsdom
 // The pane-parity audit's Gap 5: plugin panels' chats run with
 // `includePluginMessageActions: false`, so the host excludes every plugin's
-// message actions there; the SDK lets the consumer pass its OWN
-// `messageActions`, which the pane never did. The pane passes two
-// board-owned actions: copy the message's text, and open the thread in the
-// main view (the pane's maximize, where the pane's boundary surfaces live).
+// message actions there; the SDK lets the consumer pass its OWN per-instance
+// actions through `experimental_messageActions` (the item-form registration),
+// which the pane passes two of: copy the message's text, and open the thread
+// in the main view (the pane's maximize, where the pane's boundary surfaces
+// live).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ThreadChatMessageAction } from "@get-bb/plugin-sdk/app";
+import type {
+  ExperimentalMessageAction,
+  ExperimentalThreadChatMessageAction,
+  ThreadChatMessageReference,
+} from "@get-bb/plugin-sdk/app";
 import { createElement, type ReactNode } from "react";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { ThreadPane } from "../components/thread-pane";
 import { CompactViewportOverrideProvider } from "../components/ui/hooks/use-compact-viewport";
 
-const mockMessageActions: Array<readonly ThreadChatMessageAction[] | undefined> = [];
+const mockMessageActions: Array<readonly ExperimentalThreadChatMessageAction[] | undefined> = [];
 
 vi.mock("@get-bb/plugin-sdk/app", () => ({
-  ThreadChat: (props: { messageActions?: readonly ThreadChatMessageAction[] }): ReactNode => {
-    mockMessageActions.push(props.messageActions);
+  ThreadChat: (props: {
+    experimental_messageActions?: readonly ExperimentalThreadChatMessageAction[];
+  }): ReactNode => {
+    mockMessageActions.push(props.experimental_messageActions);
     return null;
   },
   useSdk: () => ({ threads: { get: async () => ({}) } }),
@@ -28,6 +35,43 @@ vi.mock("@get-bb/plugin-sdk/app", () => ({
 const noop = () => {};
 const onMaximize = vi.fn();
 const writeText = vi.fn(async () => {});
+
+function messageReference(overrides: Partial<ThreadChatMessageReference> = {}): ThreadChatMessageReference {
+  return {
+    id: "m1",
+    threadId: "thr_test",
+    role: "assistant",
+    text: "line one\nline two",
+    sourceSeqEnd: 5,
+    experimental_messageSeq: 5,
+    experimental_settled: true,
+    experimental_attachments: [],
+    experimental_imageUrls: [],
+    ...overrides,
+  };
+}
+
+/** The host's item-form evaluation for one message: derive the action from
+ *  the registration, then run it with the invocation context. */
+function evaluateAction(
+  action: ExperimentalThreadChatMessageAction,
+  message: ThreadChatMessageReference,
+): ExperimentalMessageAction {
+  const derived = action.experimental_item?.({
+    message,
+    requestEdit: null,
+    data: undefined,
+    sdk: {},
+    navigate: {},
+    panel: {},
+    composer: null,
+    threadRequests: { requestArchive: async () => {}, requestDelete: async () => {} },
+  });
+  if (derived === undefined || derived === null) {
+    throw new Error(`action ${action.id} did not derive for this message`);
+  }
+  return derived;
+}
 
 beforeEach(() => {
   onMaximize.mockClear();
@@ -78,22 +122,27 @@ describe("the pane's board-owned message actions", () => {
     expect(mockMessageActions[0]).toBeDefined();
     const actions = mockMessageActions[0] ?? [];
     expect(actions.map((action) => action.id)).toEqual(["copy-message", "open-in-main-view"]);
+    expect(actions.map((action) => action.title)).toEqual(["Copy message", "Open in main view"]);
   });
 
-  it("Copy message writes the message's text to the clipboard", async () => {
+  it("Copy message derives an action that writes the message's text to the clipboard", async () => {
     renderPane();
     const action = (mockMessageActions[0] ?? []).find((entry) => entry.id === "copy-message");
     expect(action).toBeDefined();
-    await action?.run({ id: "m1", threadId: "thr_test", role: "assistant", text: "line one\nline two", sourceSeqEnd: 5 });
+    const derived = evaluateAction(action!, messageReference());
+    expect(derived.label).toBe("Copy message");
+    await derived.run({ invokedFrom: "button", confirm: () => {} });
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(writeText).toHaveBeenCalledWith("line one\nline two");
   });
 
-  it("Open in main view runs the pane's maximize", () => {
+  it("Open in main view derives an action that runs the pane's maximize", () => {
     renderPane();
     const action = (mockMessageActions[0] ?? []).find((entry) => entry.id === "open-in-main-view");
     expect(action).toBeDefined();
-    action?.run({ id: "m2", threadId: "thr_test", role: "user", text: "go", sourceSeqEnd: 7 });
+    const derived = evaluateAction(action!, messageReference({ id: "m2", role: "user", text: "go", sourceSeqEnd: 7 }));
+    expect(derived.label).toBe("Open in main view");
+    derived.run({ invokedFrom: "button", confirm: () => {} });
     expect(onMaximize).toHaveBeenCalledTimes(1);
   });
 });

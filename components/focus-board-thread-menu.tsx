@@ -1,14 +1,12 @@
-// Focus Board's control in a thread header — ONE component for both header
-// surfaces: bb's own thread page (through the `experimental_threadHeaderAction`
-// slot, components/thread-header-actions.tsx) and the board's in-panel thread
-// pane (components/thread-pane.tsx). The operator's ask (2026-11-23) is that
-// the pane header read as the native one "basically identical", and the two
-// controls that drift apart are exactly the defect: a second copy of the mark,
-// the caret, or a menu row would diverge the first time either surface
-// changed. So the markup lives here once; each surface supplies its own state
-// and handlers, because each writes through its own path (the native slot
-// through the plugin metadata reader and the `done_set` RPC, the pane through
-// the board's props).
+// Focus Board's control in the board's own in-panel thread pane header
+// (components/thread-pane.tsx). bb's own thread page draws the same three
+// board-owned actions through the host's split-button header registrations
+// (components/thread-header-actions.tsx), so the two headers must carry the
+// same rows in the same order: a second copy of a menu row would diverge the
+// first time either surface changed. The pane's markup lives here; the
+// surface supplies its own state and handlers, because the pane writes through
+// the board's props (the native registrations write through the plugin
+// metadata reader and the `done_set` RPC).
 //
 // The scope is the native slot's own scope (docs/plans/2026-11-17-native-
 // thread-pane.md §4.1): the host places the control in "a 48px chrome row

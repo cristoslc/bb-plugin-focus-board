@@ -115,9 +115,9 @@ export async function setup(
     | { pluginId: string; method: string; input: unknown }
     | null = null;
   let lastPromptHistoryArgs: { threadId?: string; limit?: number } | null = null;
-  let lastSourceTimelineArgs: { threadId: string; afterSequence?: number } | null = null;
+  let lastSourceTimelineArgs: { threadId: string; beforeAnchorId?: string; beforeAnchorSeq?: string } | null = null;
   let sourceTimelineCallIndex = 0;
-  const sourceTimelineCalls: Array<{ threadId: string; afterSequence?: number; beforeAnchorId?: string; beforeAnchorSeq?: string }> = [];
+  const sourceTimelineCalls: Array<{ threadId: string; beforeAnchorId?: string; beforeAnchorSeq?: string }> = [];
   const allServiceCalls: Array<{
     pluginId: string;
     method: string;
@@ -178,7 +178,7 @@ export async function setup(
           const status = statuses[Math.min(statusIndex++, statuses.length - 1)];
           return { ...sourceRow, id: threadId, status };
         },
-        timeline: async (args: { threadId: string; afterSequence?: number; beforeAnchorId?: string; beforeAnchorSeq?: string }) => {
+        timeline: async (args: { threadId: string; beforeAnchorId?: string; beforeAnchorSeq?: string }) => {
           lastSourceTimelineArgs = args;
           // The PROBE thread's reply; the SOURCE thread reads empty so the
           // server falls back to prompt history unless a test wires a

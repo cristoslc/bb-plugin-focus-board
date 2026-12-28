@@ -13,7 +13,7 @@ import {
   useRpc,
   useSdk,
   useSettings,
-  type ThreadChatMessageAction,
+  type ExperimentalThreadChatMessageAction,
 } from "@get-bb/plugin-sdk/app";
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
@@ -561,22 +561,32 @@ export function ThreadPane({
   }
   // Gap 5 (the pane-parity audit): the board's own per-message actions for
   // the embedded chat. The host excludes other plugins' actions from plugin
-  // panels (upstream); these two are the pane's own.
-  const messageActions = useMemo<readonly ThreadChatMessageAction[]>(
+  // panels (upstream); these two are the pane's own. The SDK's item form
+  // derives the action for one message and runs it from that message's own
+  // closure, so no message parameter leaks untyped.
+  const messageActions = useMemo<readonly ExperimentalThreadChatMessageAction[]>(
     () => [
       {
         id: "copy-message",
         title: "Copy message",
         icon: "Copy",
-        run: (message) => navigator.clipboard.writeText(message.text),
+        experimental_item: ({ message }) => ({
+          label: "Copy message",
+          icon: "Copy",
+          run: () => navigator.clipboard.writeText(message.text),
+        }),
       },
       {
         id: "open-in-main-view",
         title: "Open in main view",
         icon: "Maximize2",
-        run: () => {
-          onMaximize();
-        },
+        experimental_item: () => ({
+          label: "Open in main view",
+          icon: "Maximize2",
+          run: () => {
+            onMaximize();
+          },
+        }),
       },
     ],
     [onMaximize],
@@ -1071,10 +1081,11 @@ export function ThreadPane({
     };
   }, [thread.id, sdk, checkWorkspacePaths, referenceMentions, host.routesLocalFileLinks]);
 
-  // Focus Board's own control in the header: the SAME component bb's native
-  // thread page carries in its chrome row (components/focus-board-thread-
-  // menu.tsx, registered there through `experimental_threadHeaderAction`), on
-  // the state this pane already holds. The operator's ask of 2026-11-23 is
+  // Focus Board's own control in the header: the SAME three board-owned rows
+  // bb's native thread page carries through its `experimental_threadAction`
+  // header registrations (components/thread-header-actions.tsx) and this pane's
+  // shared menu markup (components/focus-board-thread-menu.tsx), on the state
+  // this pane already holds. The operator's ask of 2026-11-23 is
   // that the two headers read as one header, and the control that drifted
   // apart is the reason: this pane drew its own inline done checkbox in the
   // cards' checkbox grammar while the native header carried the plugin's mark
@@ -1387,7 +1398,7 @@ export function ThreadPane({
           variant="compact"
           layout="contained"
           focusRequest={composerFocusRequest}
-          messageActions={messageActions}
+          experimental_messageActions={messageActions}
         />
       </div>
       {/* bb's embedded chat shows no project/checkout context on a pane
