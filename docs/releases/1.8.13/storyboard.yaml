@@ -1,10 +1,15 @@
 version: 1.8.13
-# The 1.8.13 storyboard (2026-12-28). Two bullets, judged against
-# docs/releases/demo-gif-convention.md. Both are skipped, and the reasons are
-# different kinds: the split button's subject IS bb's own chrome, which the
-# harness cannot draw and a live page cannot publish; the dependency bullet
-# changes no screen at all.
-demos: []
+# The 1.8.13 storyboard (2026-12-28). Three bullets, judged against
+# docs/releases/demo-gif-convention.md: one filmed, two named skips, and the
+# reasons are three different kinds.
+demos:
+  - bullet: "**The new Model view splits the board by the model each thread runs, next to Provider.**"
+    gif: docs/screenshots/release-demos/v1.8.13-model-view.gif
+    caption: "The View menu offers Model beside Provider; picking it splits the board into provider/model lanes, so the same model id on two providers stays in two lanes."
+    steps:
+      - "release-demos/v1.8.13.mjs model-view: the shipped demo board at rest, then the View menu opened on its Model row beside Provider"
+      - "the Model pick splits the board into provider/model lanes (`model:claude-code/claude-sonnet-4-5`, `model:pi/glm-4.6`, `model:codex/gpt-5.1-codex`), each lane reading as its bare model; the capture asserts every resolved lane id carries the provider/model pair, because a lane keyed by the bare model could not keep two providers apart"
+      - "the lanes scroll along their flow so a second provider/model lane is on camera, and the board settles with the menu closed"
 skips:
   - bullet: "**The Focus Board actions on bb's own thread page are a split button: Mark Done is one click, with Snooze and New child thread in its menu.**"
     reason: "The bullet's subject is bb's own split-button chrome, and the harness draws no host chrome: `?page=thread-header` mounts the three registrations as separate plain buttons inside a replica row, so a gif of it would film our replica rather than the split the bullet names, the false-claim shape the convention forbids. The honest alternative, filming bb's real thread page, would publish the operator's real workspace titles and sidebar in a public asset. The shipped shape is instead asserted live, read from the installed host: the main button reads Mark Done (Mark Not Done on a done thread) beside a More actions caret whose menu carries Snooze… and New child thread…, and at phone width the actions fold into bb's Thread actions menu. The live smoke's checks 4 and 6 now assert that shape."
