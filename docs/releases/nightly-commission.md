@@ -72,12 +72,11 @@ matches the release section, every bullet is claimed exactly once with either
 a demo or a named skip, every gif exists and is under the 10 MB ceiling, and
 the uploaded asset URL matches the caption embedded in the notes.
 
-Commit it on the release branch before the driver runs: `upload-demos` reads
-the manifest at `HEAD`, and it refuses a bullet that has neither a demo nor a
-named skip. Skipped bullets land in the release notes as named skips, so a
-missing gif is never silent. The update sweep's `#### Dependencies` bullet
-("Dependency updates land in this release.") changes no screen; claim it with
-a named skip such as "Dependency refresh; no visible behavior change."
+Commit it on the release branch before the driver runs: preflight validates the manifest at `docs/releases/<candidate version>/storyboard.yaml` against the candidate version and the parsed `[Unreleased]` bullets before any gate, tag or publish runs, and `upload-demos` reads the manifest at `HEAD` and refuses a bullet that has neither a demo nor a named skip. A missing manifest, a parse error, a version mismatch, or a bullet that is unmatched, ambiguous, duplicated or unaccounted for fails preflight under `storyboard-valid`, naming the manifest path and every problem; gif existence is not a preflight check and stays with capture and `upload-demos`.
+
+A `[Unreleased]` group holding only the deterministic `#### Dependencies` bullet is release-worthy and cuts a dependency-only release (operator ruling 2026-12-29). No rule filters bullets by kind, so the storyboard manifest is still required in that case: `demos: []` plus one named skip for the Dependencies bullet, such as "Dependency refresh; no visible behavior change." That manifest validates at preflight and runs through `upload-demos` and `verify` with zero assets. The update sweep's `#### Dependencies` bullet ("Dependency updates land in this release.") changes no screen, so claim it with that named skip.
+
+Skipped bullets do not land in the release notes. `upload-demos` logs each skip to the pipeline output as `skip: "<bullet>" — <reason>` beside the manifest's named-skip count, and the step's report carries those counts; only demo captions are embedded in the notes (`renderReleaseNotes` and `embedDemoCaptions`). The pipeline log and the release report are where a skip surfaces, and per `demo-gif-convention.md` it is also named in the pull request and the release thread, so a missing gif is never silent.
 
 Then capture each demo against the tag's own tree (the convention's budget and
 the recorder's commands are in that doc), so the gifs land where the manifest

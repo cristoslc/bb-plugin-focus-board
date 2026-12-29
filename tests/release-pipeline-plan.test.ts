@@ -470,6 +470,24 @@ demos:
     expect(validated.problems[0].detail).toContain("A Group-filtered board");
   });
 
+  it("accepts a skip-only manifest for a dependency-only release", () => {
+    const storyboard = plan.parseStoryboard(`version: 1.3.0
+demos: []
+skips:
+  - bullet: "**Dependency updates land in this release.**"
+    reason: "Dependency refresh; no visible behavior change."
+`);
+    const validated = plan.validateStoryboard({
+      storyboard,
+      bullets: ["**Dependency updates land in this release.**"],
+      version: "1.3.0",
+    });
+    expect(validated.problems).toEqual([]);
+    expect(validated.demos).toEqual([]);
+    expect(validated.skips).toHaveLength(1);
+    expect(validated.skips[0].reason).toBe("Dependency refresh; no visible behavior change.");
+  });
+
   it("refuses an ambiguous match, a duplicate claim and a version mismatch", () => {
     const markdown = plan.finalizeChangelog({ markdown: CHANGELOG, version: "1.3.0", date: "2026-11-11" }).markdown;
     const section = plan.extractReleaseSection(markdown, "1.3.0");
