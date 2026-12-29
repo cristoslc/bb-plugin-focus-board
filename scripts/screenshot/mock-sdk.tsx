@@ -1164,6 +1164,16 @@ export function experimental_useProviders(): unknown {
 // is an endless setState→render→new-sdk→setState loop (~1000 renders/s) that
 // eventually wedges the page. The real host returns a stable client; the
 // mock must too.
+// The Model view's fixture (sdk.threads.defaultExecutionOptions): one
+// readable model per provider, distinct across providers so each lane reads
+// as its bare model with no disambiguation suffix. Keyed by providerId
+// because bb 0.48.x's response carries only the provider-scoped model.
+const MOCK_MODEL_BY_PROVIDER: Record<string, string> = {
+  pi: "glm-4.6",
+  "claude-code": "claude-sonnet-4-5",
+  codex: "gpt-5.1-codex",
+};
+
 const mockSdk = {
   subscribe: (args: MockSubscribeArgs) => {
     mockSubscribers.add(args);
@@ -1196,6 +1206,15 @@ const mockSdk = {
       const sim = simThreads.find((candidate) => candidate.id === threadId);
       const environment = sim?.environment as { id?: string } | null;
       return { environmentId: environment?.id ?? null, displayTitle: sim?.displayTitle ?? null };
+    },
+    // The Model view's resolved execution options: the provider's fixture
+    // model, paired by the board with the row's own providerId. An unknown
+    // thread answers null (the board's Unknown model lane).
+    defaultExecutionOptions: async ({ threadId }: { threadId: string }) => {
+      const sim = simThreads.find((candidate) => candidate.id === threadId);
+      const model =
+        sim === undefined ? undefined : MOCK_MODEL_BY_PROVIDER[String(sim.providerId)];
+      return model === undefined ? null : { model };
     },
     // The board's own metadata namespace for one thread: the read the
     // native-header control makes on mount and per realtime signal

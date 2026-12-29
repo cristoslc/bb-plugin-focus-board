@@ -51,6 +51,7 @@ import {
 } from "./hooks/use-host-capabilities";
 import { useTicketStatuses } from "./hooks/use-ticket-statuses";
 import { usePulseRates } from "./hooks/use-pulse-rates";
+import { useThreadModels } from "./hooks/use-thread-models";
 import { NewThreadModal } from "./components/new-thread-modal";
 import type { SpawnedThread } from "./components/new-thread-modal";
 import type { CardMenuAction } from "./components/thread-card-menu";
@@ -1113,15 +1114,10 @@ function BoardPage({ subPath }: { subPath: string }) {
 
   const [groupBy, setGroupBy] = useState<GroupBy>(() =>
     // "section"/"environment" were dropped in 0.1.4; stale stored values fall
-    // back to the default below. The new "parent" grouping is added in this
-    // sashay and validated by parseGroupStored.
-    parseGroupStored(
-      readStored(
-        GROUP_BY_KEY,
-        ["none", "status", "recency", "project", "provider", "machine", "parent", "group"],
-        "status",
-      ),
-    ),
+    // back to the default. parseGroupStored validates against
+    // GROUP_BY_OPTIONS' own value list, so every view the menu offers
+    // round-trips (Parent, Group, Model) and a stored unknown stays safe.
+    parseGroupStored(readStoredText(GROUP_BY_KEY, "status")),
   );
   // Tracker item base per project, for ticket-chip link-outs: GitHub slug
   // when the remote resolves as one, forgejo base otherwise. Best-effort:
@@ -2222,6 +2218,26 @@ function BoardPage({ subPath }: { subPath: string }) {
     [nonHiddenThreads],
   );
 
+  // The Model view's lazy lookup (issue: model segmentation). The host's
+  // resolved execution options are the only supported per-thread model
+  // source (`sdk.threads.defaultExecutionOptions`, the same chain the
+  // group-spawn seed uses; the row supplies providerId because bb 0.48.x
+  // dropped it from that response). The hook is always called, but its
+  // `enabled` gate means another view issues no host calls at all; cached
+  // answers survive a switch away and back.
+  const fetchThreadModel = useCallback(
+    async (threadId: string): Promise<string | null> => {
+      const options = await sdk.threads.defaultExecutionOptions({ threadId });
+      return options?.model ?? null;
+    },
+    [sdk],
+  );
+  const threadModels = useThreadModels({
+    enabled: groupBy === "model",
+    threads: liveThreads,
+    fetchModel: fetchThreadModel,
+  });
+
   // The filter dropdowns' row sources, derived from the board's live set the
   // way the columns are: project and provider ids, and the Group filter's
   // buckets — every assigned id on the board (registry names, "Unknown
@@ -2372,8 +2388,12 @@ function BoardPage({ subPath }: { subPath: string }) {
       ...(filter.groups !== undefined && filter.groups.size > 0
         ? { groupRestrict: filter.groups }
         : {}),
+      // The Model view's resolved models ride only while that grouping runs
+      // (`columnFor` reads them under "model" and nowhere else), so another
+      // view's context and memo identity are untouched.
+      ...(groupBy === "model" ? { modelsByThread: threadModels } : {}),
     }),
-    [projects, providers, groupsByThread, groupRegistry, filter.groups],
+    [projects, providers, groupsByThread, groupRegistry, filter.groups, groupBy, threadModels],
   );
   const groupBoxPlan = useMemo(
     () =>
@@ -5093,6 +5113,7 @@ function BoardPage({ subPath }: { subPath: string }) {
           <Board
             columns={columns}
             groupBy={groupBy}
+            modelsByThread={groupBy === "model" ? threadModels : undefined}
             activeThreadId={paneCoversBoard ? null : boardActiveThreadId}
             // Only a position the operator actually had suppresses the mount
             // fit; a board that was resting at 0/0 has nothing to defend, and

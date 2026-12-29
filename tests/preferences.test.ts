@@ -418,6 +418,7 @@ describe("simultaneous corruption (every key garbage at once)", () => {
 
   it("round-trips the group grouping", () => {
     expect(parseGroupStored("group")).toBe("group"); // Feature-group columns
+    expect(parseGroupStored("model")).toBe("model"); // Provider + model columns
   });
 
   it("parses the card-transport preference; the zoom read is the shipped default", () => {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   GROUP_BY_OPTIONS,
+  MODEL_PENDING_COLUMN,
+  MODEL_UNKNOWN_COLUMN,
   STATE_FILTER_OPTIONS,
   buildColumns,
   columnFor,
@@ -9,10 +11,13 @@ import {
   isStateFilterValue,
   matchesFilter,
   matchThread,
+  modelColumnId,
   parseStoredStateFilter,
   searchMatches,
   threadState,
 } from "../components/grouping";
+import { flatNestReason } from "../components/nesting";
+import { columnRankKey } from "../lib/rank";
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import type { TicketRef } from "../lib/tickets";
 import { thread } from "./thread-fixture";
@@ -777,6 +782,155 @@ describe("machine grouping", () => {
       ["Laptop", 1],
       ["No machine", 1],
     ]);
+  });
+});
+
+describe("model grouping", () => {
+  const context = {
+    projects: [],
+    providers: [
+      { id: "pi", displayName: "Pi" },
+      { id: "claude-code", displayName: "Claude Code" },
+    ],
+  };
+  const resolved = (model: string) => ({ status: "resolved" as const, model });
+
+  it("lanes by the provider + model pair, labelled as the bare model", () => {
+    const withModels = {
+      ...context,
+      modelsByThread: new Map([
+        ["a", resolved("claude-sonnet-4-5")],
+        ["b", resolved("claude-sonnet-4-5")],
+      ]),
+    };
+    const columns = buildColumns(
+      [thread({ id: "a", providerId: "claude-code" }), thread({ id: "b", providerId: "claude-code" })],
+      "model",
+      withModels,
+    );
+    expect(columns.map((column) => [column.id, column.label])).toEqual([
+      ["model:claude-code/claude-sonnet-4-5", "claude-sonnet-4-5"],
+    ]);
+    expect(columns[0]?.threads.map((t) => t.id)).toEqual(["a", "b"]);
+  });
+
+  it("keeps the same model id on two providers in two lanes, labelled apart", () => {
+    const withModels = {
+      ...context,
+      modelsByThread: new Map([
+        ["a", resolved("gpt-5.1")],
+        ["b", resolved("gpt-5.1")],
+      ]),
+    };
+    const columns = buildColumns(
+      [thread({ id: "a", providerId: "pi" }), thread({ id: "b", providerId: "claude-code" })],
+      "model",
+      withModels,
+    );
+    expect(columns.map((column) => column.id)).toEqual([
+      "model:claude-code/gpt-5.1",
+      "model:pi/gpt-5.1",
+    ]);
+    expect(columns.map((column) => column.label)).toEqual([
+      "gpt-5.1 · Claude Code",
+      "gpt-5.1 · Pi",
+    ]);
+  });
+
+  it("falls back to the Unknown model lane when no lookup is wired, and to pending while it is", () => {
+    const bare = thread({ id: "a", providerId: "pi" });
+    expect(columnFor(bare, "model", context)).toEqual({
+      id: "model:unknown",
+      label: "Unknown model",
+    });
+    expect(
+      columnFor(bare, "model", { ...context, modelsByThread: new Map() }),
+    ).toEqual({ id: "model:pending", label: "Resolving…" });
+    expect(
+      columnFor(bare, "model", {
+        ...context,
+        modelsByThread: new Map([["a", { status: "unknown" as const }]]),
+      }),
+    ).toEqual({ id: "model:unknown", label: "Unknown model" });
+    expect(
+      columnFor(bare, "model", {
+        ...context,
+        modelsByThread: new Map([["a", resolved("")]]),
+      }),
+    ).toEqual({ id: "model:unknown", label: "Unknown model" });
+  });
+
+  it("orders resolved lanes alphabetically, then Resolving, then Unknown", () => {
+    const withModels = {
+      ...context,
+      modelsByThread: new Map([
+        ["m1", resolved("zeta-model")],
+        ["m2", resolved("alpha-model")],
+        ["p", { status: "pending" as const }],
+        ["u", { status: "unknown" as const }],
+      ]),
+    };
+    const columns = buildColumns(
+      [
+        thread({ id: "u", providerId: "pi" }),
+        thread({ id: "p", providerId: "pi" }),
+        thread({ id: "m1", providerId: "pi" }),
+        thread({ id: "m2", providerId: "pi" }),
+      ],
+      "model",
+      withModels,
+    );
+    expect(columns.map((column) => column.id)).toEqual([
+      "model:pi/alpha-model",
+      "model:pi/zeta-model",
+      "model:pending",
+      "model:unknown",
+    ]);
+  });
+
+  it("keeps model rank keys isolated from provider rank keys", () => {
+    const modelKey = columnRankKey("model", modelColumnId("pi", "model-a"));
+    expect(modelKey).toBe("model:model:pi/model-a");
+    expect(modelKey).not.toBe(columnRankKey("provider", "pi"));
+    expect(columnRankKey("model", MODEL_PENDING_COLUMN)).toBe("model:model:pending");
+    expect(columnRankKey("model", MODEL_UNKNOWN_COLUMN)).toBe("model:model:unknown");
+    // Pinned and Done stay the grouping-independent lanes they are
+    // everywhere, so the Model view shares no ranking namespace either.
+    expect(columnRankKey("model", "pinned")).toBe("pinned");
+    expect(columnRankKey("model", "done")).toBe("done");
+  });
+
+  it("leaves provider lanes on the thread's provider, unchanged", () => {
+    const columns = buildColumns(
+      [
+        thread({ id: "a", providerId: "pi" }),
+        thread({ id: "b", providerId: "claude-code" }),
+      ],
+      "provider",
+      {
+        ...context,
+        modelsByThread: new Map([["a", resolved("model-a")], ["b", resolved("model-a")]]),
+      },
+    );
+    expect(columns.map((column) => [column.id, column.label])).toEqual([
+      ["claude-code", "Claude Code"],
+      ["pi", "Pi"],
+    ]);
+  });
+
+  it("groups a model-different child out of its parent's lane", () => {
+    const withModels = {
+      ...context,
+      modelsByThread: new Map([
+        ["p", resolved("model-a")],
+        ["c", resolved("model-b")],
+      ]),
+    };
+    const parent = thread({ id: "p", providerId: "pi" });
+    const child = thread({ id: "c", providerId: "pi", parentThreadId: "p" });
+    expect(flatNestReason(child, parent, "model", new Set(), new Set(), withModels.modelsByThread)).toBe(
+      "the card belongs to another model's lane",
+    );
   });
 });
 
