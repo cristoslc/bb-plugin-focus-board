@@ -4,5 +4,12 @@ export const UNRELEASED_ITEMS: readonly { text: string; children: string[]; grou
     "text": "**The Focus Board actions on bb's own thread page are a split button: Mark Done is one click, with Snooze and New child thread in its menu.** Its label flips to Mark Not Done when the thread is done, and on phones the actions fold into bb's thread menu.",
     "children": [],
     "group": "The thread header"
+  },
+  {
+    "text": "**Dependency updates land in this release.**",
+    "children": [
+      "@get-bb/plugin-sdk 0.6.19 to 0.6.341"
+    ],
+    "group": "Dependencies"
   }
 ];

@@ -34,8 +34,9 @@
  *    order.
  * 5. `/` focuses the search field with a second pane open, and the New Thread
  *    letter opens the composer.
- * 6. On bb's own thread page, the Focus Board menu opens ON SCREEN: its box
- *    inside the viewport, not merely present in the DOM.
+ * 6. On bb's own thread page, the Focus Board control is the split button the
+ *    1.8.13 bullet describes: a Mark Done main button with the caret beside
+ *    it, whose menu holds Snooze and New child thread, opening ON SCREEN.
  *
  * ## What it may not do
  *
@@ -415,10 +416,45 @@ async function emptyBoardPoint(page) {
   return point;
 }
 
+/** The Focus Board split button as bb draws it on its own chrome (the
+ *  host's `experimental_threadAction` header registrations, from 1.8.13 /
+ *  #609): the first action is the main button, and the caret the host draws
+ *  beside it opens the rows behind it. bb's own page and its native pane
+ *  carry this shape; the board's in-panel pane still draws the plugin's own
+ *  mark-plus-caret trigger, because that pane is the plugin's surface. So the
+ *  parity this gate holds is over the ACTIONS, not the DOM: both headers offer
+ *  Mark Done, Snooze and New child thread, each through its own chrome. */
+const splitOf = `(header) => {
+  if (header === null) return null;
+  const buttons = [...header.querySelectorAll("button")];
+  const main = buttons.find((button) => /^Mark (Not )?Done$/.test((button.textContent ?? "").trim()));
+  if (main === undefined) return { main: null, caret: null };
+  const caret = buttons[buttons.indexOf(main) + 1] ?? null;
+  const m = main.getBoundingClientRect();
+  const c = caret === null ? null : caret.getBoundingClientRect();
+  return {
+    main: {
+      label: (main.textContent ?? "").trim(),
+      x: Math.round(m.x),
+      w: Math.round(m.width),
+      h: Math.round(m.height),
+    },
+    caret:
+      caret === null
+        ? null
+        : {
+            aria: caret.getAttribute("aria-label"),
+            x: Math.round(c.x),
+            adjacent: Math.abs(c.left - m.right) <= 4,
+          },
+  };
+}`;
+
 /** Both headers, measured the same way: the native split pane's and the
  *  board's own in-panel pane's. */
 const MEASURE_HEADERS = `(function () {
   const board = document.querySelector('[${PANEL_ATTR}]');
+  const splitOf = ${splitOf};
   const measure = (header, row) => {
     if (header === null || row === null) return null;
     const h = header.getBoundingClientRect();
@@ -467,12 +503,24 @@ const MEASURE_HEADERS = `(function () {
   return {
     inPanel: measure(inPanelHeader, inPanelRow),
     native: measure(nativeHeader, nativeRow),
+    inPanelSplit: splitOf(inPanelHeader),
+    nativeSplit: splitOf(nativeHeader),
     nativePanePresent: nativePane !== undefined,
   };
 })()`;
 
-/** The thread page's Focus Board menu, measured on a context of its own so
- *  bb's own thread page is the whole window. */
+/**
+ * bb's own thread page and the Focus Board split button on it, measured on a
+ * context of its own so the thread page is the whole window.
+ *
+ * The bullet (1.8.13, #609): the three board-owned actions share ONE split
+ * button — Mark Done is the main button, and the caret beside it holds Snooze
+ * and New child thread. So this probe reads the main button's label, the
+ * caret's own aria (bb's `More actions`), and the caret's menu rows. It reads
+ * the host's chrome, not a plugin selector: #609 retired
+ * `data-thread-menu-trigger` from bb's own page, so a probe keyed on it reports
+ * the feature missing.
+ */
 async function threadPageMenu(browser, threadUrl, framePath) {
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
@@ -481,21 +529,49 @@ async function threadPageMenu(browser, threadUrl, framePath) {
   );
   try {
     await page.goto(threadUrl, { waitUntil: "networkidle2", timeout: 30000 });
-    await page.waitForSelector("[data-thread-menu-trigger]", { timeout: 20000 }).catch(() => {});
+    // The header's actions paint after the page's own data loads, so wait for
+    // the main button itself rather than a fixed selector.
+    await page
+      .waitForFunction(
+        () =>
+          [...document.querySelectorAll("header button")].some((button) =>
+            /^Mark (Not )?Done$/.test((button.textContent ?? "").trim()),
+          ),
+        { timeout: 20000 },
+      )
+      .catch(() => {});
     const trigger = await page.evaluate(() => {
-      const el = document.querySelector("[data-thread-menu-trigger]");
-      if (el === null) return null;
-      el.scrollIntoView({ block: "center" });
-      const r = el.getBoundingClientRect();
+      const buttons = [...document.querySelectorAll("header button")];
+      const main = buttons.find((button) => /^Mark (Not )?Done$/.test((button.textContent ?? "").trim()));
+      if (main === undefined) return null;
+      const caret = buttons[buttons.indexOf(main) + 1] ?? null;
+      const m = main.getBoundingClientRect();
+      const c = caret === null ? null : caret.getBoundingClientRect();
+      main.scrollIntoView({ block: "center" });
       return {
-        aria: el.getAttribute("aria-label"),
-        x: Math.round(r.x + r.width / 2),
-        y: Math.round(r.y + r.height / 2),
-        visible: r.width > 0 && r.height > 0,
+        label: (main.textContent ?? "").trim(),
+        aria: main.getAttribute("aria-label"),
+        x: Math.round(m.x + m.width / 2),
+        y: Math.round(m.y + m.height / 2),
+        visible: m.width > 0 && m.height > 0,
+        caret:
+          caret === null
+            ? null
+            : {
+                aria: caret.getAttribute("aria-label"),
+                x: Math.round(c.x + c.width / 2),
+                y: Math.round(c.y + c.height / 2),
+                adjacent: Math.abs(c.left - m.right) <= 4,
+                visible: c.width > 0 && c.height > 0,
+              },
       };
     });
     if (trigger === null) return { trigger: null, menu: null };
-    await page.mouse.click(trigger.x, trigger.y);
+    // The caret opens the rows behind the split button. A missing caret is
+    // reported as such, never clicked blind: the main button runs the done
+    // action, which would mark a real thread.
+    if (trigger.caret === null) return { trigger, menu: null };
+    await page.mouse.click(trigger.caret.x, trigger.caret.y);
     await page.waitForSelector('[role="menu"]', { timeout: 5000 }).catch(() => {});
     const menu = await page.evaluate(() => {
       const el = document.querySelector('[role="menu"]');
@@ -563,7 +639,7 @@ const CHECK_TITLES = [
   `A card click after the pane was navigated away keeps the native surface (ruling: ${NAVIGATED_PANE_RULING})`,
   `The board's pane header matches the native row`,
   "Slash focuses search with a second pane open, and the New Thread letter opens the composer",
-  "A thread page's Focus Board menu opens on screen",
+  "A thread page's split button opens its menu on screen",
 ];
 
 let cardA = null;
@@ -956,15 +1032,15 @@ try {
       Math.abs(inPanel.header.h - native.header.h) <= 1,
       `board ${inPanel.header.h}px vs native ${native.header.h}px`,
     );
+    // The board's in-panel pane is the plugin's own surface, so its control is
+    // the plugin's mark-plus-caret trigger (unchanged by #609). bb's own pane
+    // draws the host's split button instead, which is the bullet: one main
+    // button with Mark Done, and a caret holding the rows behind it. The parity
+    // this gate holds is the ACTIONS both headers offer, each in its own chrome.
     ok(
       "the board's pane header carries exactly one Focus Board control",
       inPanel.triggers === 1,
       `${inPanel.triggers} trigger(s); aria "${inPanel.trigger?.aria ?? "none"}"`,
-    );
-    ok(
-      "the native header carries the same control",
-      native.triggers === 1,
-      `${native.triggers} trigger(s); aria "${native.trigger?.aria ?? "none"}"`,
     );
     ok(
       "the control carries the Focus Board mark and a caret",
@@ -988,11 +1064,31 @@ try {
         (inPanel.trigger !== null && inPanel.trigger.x < inPanel.maximizeX),
       `board ${inPanel.trigger?.x} vs maximize ${inPanel.maximizeX}`,
     );
+    // The native pane is where the bullet's split button ships: its main
+    // button names the done action and a caret sits immediately beside it.
     ok(
-      "the native header orders it the same way",
+      "bb's own pane header draws the split button: a Mark Done main button",
+      measured.nativeSplit?.main?.label === "Mark Done",
+      `main button "${measured.nativeSplit?.main?.label ?? "none"}"`,
+    );
+    ok(
+      "the split button's caret sits immediately beside its main button",
+      measured.nativeSplit?.caret?.adjacent === true,
+      measured.nativeSplit?.caret === null
+        ? "no caret button follows the main button"
+        : `caret "${measured.nativeSplit.caret.aria}" at ${measured.nativeSplit.caret.x}, ` +
+          `main ends ${(measured.nativeSplit.main?.x ?? 0) + (measured.nativeSplit.main?.w ?? 0)}`,
+    );
+    ok(
+      "the caret is bb's own More actions control",
+      measured.nativeSplit?.caret?.aria === "More actions",
+      `caret aria "${measured.nativeSplit?.caret?.aria ?? "none"}"`,
+    );
+    ok(
+      "the native header orders the split before the maximize control",
       native.maximizeX === null ||
-        (native.trigger !== null && native.trigger.x < native.maximizeX),
-      `native ${native.trigger?.x} vs maximize ${native.maximizeX}`,
+        (measured.nativeSplit?.main !== null && measured.nativeSplit.main.x < native.maximizeX),
+      `split ${measured.nativeSplit?.main?.x} vs maximize ${native.maximizeX}`,
     );
     await shot(page, "04-header-parity");
   });
@@ -1050,24 +1146,44 @@ try {
     evidence.steps.push({ label: "shortcuts", before, focused, slash, composer });
   });
 
-  // ---- Check 6. A thread page's Focus Board menu opens on screen ---------
+  // ---- Check 6. A thread page's split button opens its menu on screen ----
   await step(CHECK_TITLES[6], async () => {
     if (!priorPassed(5)) throw new Error("not run: the check before it failed first");
     const threadUrl = evidence.threadUrl;
     const result = await threadPageMenu(browser, threadUrl, `${FRAMES}/07-thread-page-menu.png`);
     evidence.steps.push({ label: "thread-page-menu", threadUrl, ...result });
+    // The bullet's shape, asserted live: one split button whose main half
+    // names the done action, with the caret beside it holding the rows.
     ok(
-      "bb's thread page carries the Focus Board control",
+      "bb's thread page carries the Focus Board split button",
       result.trigger !== null,
       result.trigger === null
-        ? `no [data-thread-menu-trigger] appeared at ${threadUrl} (the thread header slot did not render)`
-        : `"${result.trigger.aria}" at ${result.trigger.x},${result.trigger.y}`,
+        ? `no header button reading Mark Done appeared at ${threadUrl} (the header action slot did not render)`
+        : `main button "${result.trigger.label}" at ${result.trigger.x},${result.trigger.y}`,
+    );
+    if (result.trigger === null) throw new Error("the split button did not render");
+    ok(
+      "the main button names the done action",
+      /^Mark (Not )?Done$/.test(result.trigger.label),
+      `"${result.trigger.label}"`,
     );
     ok(
-      "the control's click opens the menu",
+      "the split button carries a caret, and it is on screen",
+      result.trigger.caret !== null && result.trigger.caret.visible,
+      result.trigger.caret === null
+        ? "no button follows the main one, so there is no caret to open"
+        : `"${result.trigger.caret.aria}" visible ${result.trigger.caret.visible}`,
+    );
+    ok(
+      "the caret sits right beside the main button, not across the row",
+      result.trigger.caret?.adjacent === true,
+      result.trigger.caret === null ? "no caret" : `caret at x ${result.trigger.caret.x}`,
+    );
+    ok(
+      "the caret's click opens the menu",
       result.menu !== null,
       result.menu === null
-        ? "no [role=menu] appeared after the click"
+        ? "no [role=menu] appeared after the caret click"
         : `"${result.menu.label}" with ${result.menu.rows.length} row(s)`,
     );
     if (result.menu === null) throw new Error("the menu did not open");
@@ -1087,9 +1203,12 @@ try {
       box.right <= viewport.w && box.bottom <= viewport.h,
       `menu ends at ${box.right},${box.bottom}; viewport ${viewport.w}×${viewport.h}`,
     );
+    // The two rows behind the split, in the board's own order.
     ok(
-      "the menu carries the board's three actions",
-      result.menu.rows.length === 3,
+      "the menu holds Snooze and New child thread",
+      result.menu.rows.length === 2 &&
+        /^Snooze/.test(result.menu.rows[0]) &&
+        /^New child thread/.test(result.menu.rows[1]),
       result.menu.rows.join(" / "),
     );
   });
