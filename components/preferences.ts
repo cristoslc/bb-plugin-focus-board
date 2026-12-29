@@ -1,4 +1,5 @@
 import type { GroupBy } from "./grouping";
+import { GROUP_BY_VALUES } from "./grouping";
 import type { CSSProperties } from "react";
 import {
   DEFAULT_GRID_SORT,
@@ -52,16 +53,7 @@ export function filterRibbonStoredValue(open: boolean): "open" | "closed" {
 /** The Group-by dropdown's localStorage persistence (D1). */
 export const GROUP_BY_KEY = "focus-board:groupBy";
 
-const ALLOWED_GROUP_BY: readonly GroupBy[] = [
-  "none",
-  "status",
-  "recency",
-  "project",
-  "provider",
-  "machine",
-  "parent",
-  "group",
-];
+const ALLOWED_GROUP_BY: readonly GroupBy[] = GROUP_BY_VALUES;
 
 /** Validate a stored group-by value; anything stale or unknown falls back to Attention. */
 export function parseGroupStored(raw: string | null): GroupBy {

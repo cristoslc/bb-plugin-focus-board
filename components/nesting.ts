@@ -5,6 +5,7 @@ import type {
   GroupBy,
   GroupingContext,
   SearchResults,
+  ThreadModelState,
   ThreadState,
 } from "./grouping";
 import {
@@ -18,6 +19,7 @@ import {
   groupBucketFor,
   groupFilterCarries,
   groupFilterMisses,
+  modelLaneKeyOf,
   threadPassesFilter,
   threadState,
 } from "./grouping";
@@ -586,6 +588,14 @@ function childPlacement(
     if (key !== parentKey) return "flat";
   } else if (groupBy === "machine") {
     if ((child.host?.id ?? "none") !== (parent.host?.id ?? "none")) return "flat";
+  } else if (groupBy === "model") {
+    // The Model view's space is the resolved provider-model pair. Either
+    // side still resolving compares as "same", so the transient lane never
+    // tears a family apart; once both resolve, a different pair stands flat
+    // in its own lane exactly like a cross-provider child.
+    const childLane = modelLaneKeyOf(child, groupContext);
+    const parentLane = modelLaneKeyOf(parent, groupContext);
+    if (childLane !== null && parentLane !== null && childLane !== parentLane) return "flat";
   } else if (groupBy === "group") {
     // The Group view's columns are the buckets themselves, so its copy-out is
     // a space rule and stays whole (the matrix above): no row. The group
@@ -644,6 +654,13 @@ export function flatNestReason(
   groupBy: GroupBy,
   doneIds: ReadonlySet<string>,
   errorAcks: ReadonlySet<string> = new Set<string>(),
+  /**
+   * The Model view's resolved models (thread id → state). The notice needs
+   * them only to tell whether a cross-model child keeps its own card; in
+   * every other view they are ignored, and absent means the model lane key
+   * cannot be compared, so the drop keeps the ordinary nesting answer.
+   */
+  modelsByThread?: ReadonlyMap<string, ThreadModelState>,
 ): string | null {
   // Step 1: a done child paints in the Done space under the family's Done
   // presence either way ("done" under a live root, "nest" under a done one).
@@ -672,6 +689,17 @@ export function flatNestReason(
     return (child.host?.id ?? "none") === (parent.host?.id ?? "none")
       ? null
       : "the card belongs to another machine's lane";
+  }
+  // The Model view's space key is the resolved provider-model pair. An
+  // unresolved half never answers "another lane": the transient Resolving
+  // paint must not refuse a nest the operator is mid-gesture on.
+  if (groupBy === "model") {
+    const childLane = modelLaneKeyOf(child, { modelsByThread });
+    const parentLane = modelLaneKeyOf(parent, { modelsByThread });
+    if (childLane !== null && parentLane !== null && childLane !== parentLane) {
+      return "the card belongs to another model's lane";
+    }
+    return null;
   }
   return null;
 }

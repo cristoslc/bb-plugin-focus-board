@@ -16,6 +16,7 @@ export type GroupBy =
   | "recency"
   | "project"
   | "provider"
+  | "model"
   | "machine"
   | "parent"
   | "group";
@@ -27,9 +28,16 @@ export const GROUP_BY_OPTIONS: readonly { value: GroupBy; label: string }[] = [
   { value: "recency", label: "Last activity" },
   { value: "project", label: "Project" },
   { value: "provider", label: "Provider" },
+  { value: "model", label: "Model" },
   { value: "machine", label: "Machine" },
   { value: "none", label: "No grouping" },
 ];
+
+/** Every grouping's stored value, in menu order — the one allow-list the
+ *  stored-preference parsers read (components/preferences, app.tsx). */
+export const GROUP_BY_VALUES: readonly GroupBy[] = GROUP_BY_OPTIONS.map(
+  (option) => option.value,
+);
 
 export type ThreadState = "working" | "attention" | "unread" | "idle";
 
@@ -74,6 +82,76 @@ export interface BoardColumn {
   threads: PluginSidebarThread[];
 }
 
+/**
+ * A thread's model, as the Model view reads it.
+ *
+ * "pending" means the lookup has not answered yet (the view just opened, or
+ * the thread's provider changed); "unknown" is the deterministic fallback for
+ * a rejected or null lookup. The distinction is the board's: a pending card
+ * waits in the Resolving lane, an unresolvable one settles in Unknown model.
+ */
+export type ThreadModelState =
+  | { readonly status: "resolved"; readonly model: string }
+  | { readonly status: "pending" }
+  | { readonly status: "unknown" };
+
+/** Lane id for threads whose model is still resolving. */
+export const MODEL_PENDING_COLUMN = "model:pending";
+/** Lane id for threads whose model could not be resolved. */
+export const MODEL_UNKNOWN_COLUMN = "model:unknown";
+export const MODEL_RESOLVING_LABEL = "Resolving…";
+export const MODEL_UNKNOWN_LABEL = "Unknown model";
+
+/**
+ * The Model view's column id for one provider + model pair, the lane key
+ * that keeps the same model id on two providers in two lanes.
+ *
+ * Both halves are percent-encoded, and "/" is encoded by encodeURIComponent,
+ * so the separator can never appear inside either half: the encoding is
+ * collision-free. The two reserved lanes above carry no "/", so no resolved
+ * pair can ever land on them. Readability is kept for rank stores and the
+ * lane's data-column-id (`model:claude-code/claude-sonnet-4-5`).
+ */
+export function modelColumnId(providerId: string, model: string): string {
+  return `model:${encodeURIComponent(providerId)}/${encodeURIComponent(model)}`;
+}
+
+const MODEL_PENDING: ThreadModelState = { status: "pending" };
+const MODEL_UNKNOWN: ThreadModelState = { status: "unknown" };
+
+/**
+ * The thread's model state under the current context. No models map means no
+ * lookup is wired (a test, or a board that never opened the Model view): the
+ * deterministic answer is Unknown model, never a guess. A map that is wired
+ * but has no entry for the thread is pending — the request is on its way.
+ */
+export function threadModelState(
+  thread: Pick<PluginSidebarThread, "id">,
+  context: Pick<GroupingContext, "modelsByThread">,
+): ThreadModelState {
+  const models = context.modelsByThread;
+  if (models === undefined) return MODEL_UNKNOWN;
+  const entry = models.get(thread.id);
+  if (entry === undefined) return MODEL_PENDING;
+  return entry.status === "resolved" && entry.model === "" ? MODEL_UNKNOWN : entry;
+}
+
+/**
+ * The resolved provider-model lane key, or null while either half is unknown.
+ * Nesting reads it to decide whether a child shares its parent's model space;
+ * an unresolved pair never splits a family, so the transient Resolving paint
+ * cannot tear rows out of their cards.
+ */
+export function modelLaneKeyOf(
+  thread: Pick<PluginSidebarThread, "id" | "providerId">,
+  context: Pick<GroupingContext, "modelsByThread">,
+): string | null {
+  const state = threadModelState(thread, context);
+  return state.status === "resolved"
+    ? modelColumnId(thread.providerId, state.model)
+    : null;
+}
+
 export interface GroupingContext {
   projects: readonly PluginSidebarProject[];
   providers: readonly { id: string; displayName?: string }[];
@@ -81,6 +159,13 @@ export interface GroupingContext {
   groupsByThread?: ReadonlyMap<string, string>;
   /** Feature-group registry names (group id → name), read under the "group" grouping. */
   groupNames?: ReadonlyMap<string, string>;
+  /**
+   * Resolved model per thread id, read under the "model" grouping only. The
+   * app fills it lazily while that view is active; every other grouping
+   * ignores it. Absent maps every thread to the Unknown model lane, so a
+   * caller that never wired the lookup still gets a stable board.
+   */
+  modelsByThread?: ReadonlyMap<string, ThreadModelState>;
   /**
    * The Group filter's active restriction (the toolbar dropdown's set), when
    * it is non-empty. The assembly reads it — and only it — to keep a family
@@ -714,6 +799,20 @@ export function columnFor(
       ? { id: thread.host.id, label: thread.host.name }
       : { id: "none", label: "No machine" };
   }
+  // The Model view lanes by the resolved provider + model pair (see
+  // modelColumnId for why the pair, not the bare model). Labels read as the
+  // bare model; buildColumns adds the provider only where two providers
+  // share one model label.
+  if (groupBy === "model") {
+    const state = threadModelState(thread, context);
+    if (state.status === "pending") {
+      return { id: MODEL_PENDING_COLUMN, label: MODEL_RESOLVING_LABEL };
+    }
+    if (state.status === "unknown") {
+      return { id: MODEL_UNKNOWN_COLUMN, label: MODEL_UNKNOWN_LABEL };
+    }
+    return { id: modelColumnId(thread.providerId, state.model), label: state.model };
+  }
   const key = groupBy === "project" ? thread.projectId : thread.providerId;
   const label = labelFor(groupBy, key, context);
   return { id: key === "" ? "none" : key, label };
@@ -726,8 +825,49 @@ function labelFor(groupBy: GroupBy, key: string, context: GroupingContext): stri
   return context.providers.find((entry) => entry.id === key)?.displayName ?? key;
 }
 
+function providerDisplayName(providerId: string, context: GroupingContext): string {
+  const entry = context.providers.find((provider) => provider.id === providerId);
+  if (entry?.displayName !== undefined) return entry.displayName;
+  return providerId === "" ? "Unknown provider" : providerId;
+}
+
+/**
+ * Add the provider's name to every model label shared by two or more
+ * providers. The buckets are one-per-pair already (modelColumnId), so a
+ * repeated BARE label is the only ambiguity a reader can see; the lane ids
+ * never collide either way. Reserved provisional lanes carry no model label
+ * and are skipped.
+ */
+function disambiguateModelLabels(
+  buckets: Map<string, { label: string; threads: PluginSidebarThread[] }>,
+  context: GroupingContext,
+): void {
+  const providersByLabel = new Map<string, Set<string>>();
+  for (const [id, bucket] of buckets) {
+    if (id === MODEL_PENDING_COLUMN || id === MODEL_UNKNOWN_COLUMN) continue;
+    const providerId = bucket.threads[0]?.providerId ?? "";
+    const providers = providersByLabel.get(bucket.label) ?? new Set<string>();
+    providers.add(providerId);
+    providersByLabel.set(bucket.label, providers);
+  }
+  for (const bucket of buckets.values()) {
+    if ((providersByLabel.get(bucket.label)?.size ?? 0) < 2) continue;
+    const providerId = bucket.threads[0]?.providerId ?? "";
+    bucket.label = `${bucket.label} · ${providerDisplayName(providerId, context)}`;
+  }
+}
+
 /** Column display order: fixed lanes first (where applicable), then others. */
 function columnSortKey(groupBy: GroupBy, columnId: string): number {
+  // The Model view's two provisional lanes trail the resolved model lanes:
+  // a lane that is still resolving should not lead the board past lanes
+  // whose cards the operator can actually read, and Unknown model is the
+  // terminal bucket. Resolved lanes tie at 0 and sort by label below.
+  if (groupBy === "model") {
+    if (columnId === MODEL_PENDING_COLUMN) return 1;
+    if (columnId === MODEL_UNKNOWN_COLUMN) return 2;
+    return 0;
+  }
   const fixedOrder =
     groupBy === "status"
       ? STATUS_COLUMN_ORDER
@@ -851,6 +991,11 @@ export function buildColumns(
       bucket.threads.push(thread);
     }
   }
+  // The Model view's lane labels read as the bare model, and gain the
+  // provider's name only where the same label spans two providers — so
+  // "claude-sonnet-4-5" stays short while the same model served by two
+  // providers stays tellable apart.
+  if (groupBy === "model") disambiguateModelLabels(buckets, context);
 
   const columns: BoardColumn[] = [...buckets.entries()]
     .sort((a, b) => {

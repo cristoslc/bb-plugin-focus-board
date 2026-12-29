@@ -294,10 +294,10 @@ through `puppeteer-core` (nothing is downloaded), writes a report per suite to
   cross-window convergence.
 
 - `uat-board-views.yaml` — every board view variant on the desktop surface
-  (Attention, Last activity, Project, Provider, Machine, Group, Threads, and
-  the Parent-thread view): the lanes each grouping derives and, where the
-  fixture's order is derivable, the cards' order inside them. The parent
-  view's panning has its own suite (`uat-parent-lanes.yaml`).
+  (Attention, Last activity, Project, Provider, Model, Machine, Group,
+  Threads, and the Parent-thread view): the lanes each grouping derives and,
+  where the fixture's order is derivable, the cards' order inside them. The
+  parent view's panning has its own suite (`uat-parent-lanes.yaml`).
 - `uat-views-mobile.yaml` / `uat-views-tablet.yaml` — the views that matter
   at a phone (390×844) and tablet (768×1024) viewport, including the pane at
   phone width and a real drag on the horizontal lane read.

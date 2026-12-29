@@ -617,6 +617,26 @@ export function resetFakeRetryCalls(): void {
   retryCalls.splice(0, retryCalls.length);
 }
 
+// The Model view's host read (sdk.threads.defaultExecutionOptions): a
+// per-thread model map seeded per test, plus a call log so a suite can pin
+// that only the Model view fetches and that a re-render is a cache hit.
+let fakeThreadModels: Record<string, string | null> = {};
+const modelLookupCalls: string[] = [];
+
+/** Seed the fake per-thread models (a null value = the host resolved nothing). */
+export function seedFakeThreadModels(models: Record<string, string | null>): void {
+  fakeThreadModels = { ...models };
+}
+
+/** Every thread id the app asked defaultExecutionOptions about, in order. */
+export function fakeModelLookupCalls(): string[] {
+  return [...modelLookupCalls];
+}
+
+export function resetFakeModelLookupCalls(): void {
+  modelLookupCalls.splice(0, modelLookupCalls.length);
+}
+
 // The composer spawn (components/new-thread-modal → sdk.threads.spawn): every
 // request recorded verbatim, with the thread record the spawn answers with. The
 // record is the provisional pane row, so the title is what a suite asserts the
@@ -1014,6 +1034,15 @@ const fakeSdk = {
               (found.environment as { id?: string } | null | undefined)?.id ?? null,
             displayTitle: found.displayTitle,
           };
+    },
+    // The Model view's resolved execution options (the same call the
+    // group-spawn seed and the server's autotitle probe use): the seeded
+    // per-thread model, or null when the host resolves nothing. Every call
+    // is logged so a suite can prove another view never fetches.
+    defaultExecutionOptions: async ({ threadId }: { threadId: string }) => {
+      modelLookupCalls.push(threadId);
+      const model = fakeThreadModels[threadId];
+      return typeof model === "string" ? { model } : null;
     },
     // The plugin-bound metadata read the thread-header action uses (the
     // native-pane move): serves the per-thread namespace seeded through

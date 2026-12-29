@@ -3,10 +3,10 @@
 # The harness mounts the actual app.tsx against the mocked SDK
 # (scripts/screenshot) and this suite visits each grouping the View menu
 # offers — Attention (status), Last activity (recency), Project, Provider,
-# Machine, Group, Threads (No grouping), and the Parent-thread view — asserting the
-# lanes each view derives and, where the fixture's recency order is fully
-# derivable, the cards' order inside them. The parent view's panning and
-# locking behavior has its own suite (uat-parent-lanes.yaml); this one just
+# Model, Machine, Group, Threads (No grouping), and the Parent-thread view —
+# asserting the lanes each view derives and, where the fixture's recency order
+# is fully derivable, the cards' order inside them. The parent view's panning
+# and locking behavior has its own suite (uat-parent-lanes.yaml); this one just
 # proves the view renders.
 #
 # Run: npm run uat -- tests/manual/uat-board-views.yaml
@@ -76,6 +76,18 @@ steps:
       - text_visible: "Claude Code"
       - text_visible: "Codex"
       - column: claude-code
+        ordered: [thr_deploy_fail, thr_readme_quickstart, thr_env_edge]
+
+  - id: model-view-splits-by-provider-model
+    title: The Model view splits the board into one lane per provider and model
+    goto: "?groupBy=model"
+    assert:
+      - text_visible: "claude-sonnet-4-5"
+      - text_visible: "gpt-5.1-codex"
+      # The model lane mirrors the provider lane's membership and order: the
+      # fixture resolves one model per provider, so the pair is the provider
+      # with its model appended.
+      - column: model:claude-code/claude-sonnet-4-5
         ordered: [thr_deploy_fail, thr_readme_quickstart, thr_env_edge]
 
   - id: machine-view-splits-by-host
@@ -149,6 +161,14 @@ steps:
     goto: "?groupBy=provider&laneDirection=horizontal"
     assert:
       - column: claude-code
+        ordered: [thr_deploy_fail, thr_readme_quickstart, thr_env_edge]
+
+  - id: horizontal-model-view-the-same
+    title: The horizontal Model view splits the same provider-model lanes
+    goto: "?groupBy=model&laneDirection=horizontal"
+    assert:
+      - text_visible: "claude-sonnet-4-5"
+      - column: model:claude-code/claude-sonnet-4-5
         ordered: [thr_deploy_fail, thr_readme_quickstart, thr_env_edge]
 
   - id: horizontal-machine-view-the-same

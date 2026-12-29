@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
-import type { BoardColumn, GroupBy, LaneHideOutcome, SearchResults } from "./grouping";
+import type { BoardColumn, GroupBy, LaneHideOutcome, SearchResults, ThreadModelState } from "./grouping";
 import { THREAD_STATE_LABELS, threadState } from "./grouping";
 import {
   sweepColumnKind,
@@ -289,6 +289,11 @@ interface BoardProps {
   columns: readonly BoardColumn[];
   /** The active grouping — a column's rank key is namespaced by it. */
   groupBy: GroupBy;
+  /**
+   * The Model view's resolved models (thread id → state), read by the nest
+   * notice to name a cross-model copy-out. Absent in every other view.
+   */
+  modelsByThread?: ReadonlyMap<string, ThreadModelState>;
   activeThreadId: string | null;  doneIds: ReadonlySet<string>;
   /**
    * Thread id → when it was marked Done (epoch ms), when known. The Done
@@ -706,6 +711,7 @@ interface BoardProps {
 function BoardBase({
   columns,
   groupBy,
+  modelsByThread,
   activeThreadId,
   doneIds,
   doneMarkedAtFor,
@@ -2392,7 +2398,7 @@ function BoardBase({
         const reason =
           child === undefined
             ? null
-            : flatNestReason(child, target, groupBy, doneIds, errorAckIds);
+            : flatNestReason(child, target, groupBy, doneIds, errorAckIds, modelsByThread);
         setAnnouncement(
           `Nested as a child of "${target.displayTitle}".` +
             (reason === null
