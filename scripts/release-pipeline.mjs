@@ -14,8 +14,8 @@
  * come from their own scripts.
  *
  * Steps:
- *   preflight     refuse to start unless the tree, branch, version, changelog
- *                 and signing config can all carry a release
+ *   preflight     refuse to start unless the tree, branch, version, changelog,
+ *                 storyboard manifest and signing config can all carry a release
  *   marketplace   deterministic marketplace check: the entry's
  *                 source.git.range covers the release version
  *   gates         the full deterministic safety chain: `npm run release-safety`
@@ -468,6 +468,40 @@ export async function preflight(p) {
     items.length > 0,
     items.length > 0 ? `${items.length} bullet(s) waiting` : "CHANGELOG.md's [Unreleased] group carries no bullets",
   );
+
+  if (parsed === null) {
+    report("storyboard-valid", false, "the candidate version is unreadable, so docs/releases/<version>/storyboard.yaml cannot be located");
+  } else {
+    const manifestPath = `docs/releases/${parsed.version}/storyboard.yaml`;
+    const storyboardProblems = [];
+    let storyboard = null;
+    if (!p.exists(repoPath(p, manifestPath))) {
+      storyboardProblems.push(`${manifestPath} is missing; author it and commit it before the release runs`);
+    } else {
+      try {
+        storyboard = plan.parseStoryboard(readRepoFile(p, manifestPath), { source: manifestPath });
+      } catch (error) {
+        const reason = error instanceof plan.PlanError ? error.reason : "unexpected";
+        const detail = error instanceof plan.PlanError ? error.detail : error?.message ?? String(error);
+        storyboardProblems.push(`${manifestPath}: ${reason}: ${detail}`);
+      }
+    }
+    if (storyboard !== null) {
+      const validated = plan.validateStoryboard({
+        storyboard,
+        bullets: items.map((item) => item.text),
+        version: parsed.version,
+      });
+      for (const problem of validated.problems) {
+        storyboardProblems.push(`${manifestPath}: ${problem.reason}: ${problem.detail}`);
+      }
+    }
+    report(
+      "storyboard-valid",
+      storyboardProblems.length === 0,
+      storyboardProblems.length === 0 ? `${manifestPath} covers ${items.length} bullet(s)` : storyboardProblems.join("; "),
+    );
+  }
 
   const signingKey = p.env.RELEASE_SIGNING_KEY || join(homedir(), ".ssh", "focus_board_release");
   const signingPub = p.exists(repoPath(p, "scripts/release-signing.pub"));
@@ -1534,7 +1568,7 @@ const USAGE = `release-pipeline — the deterministic half of a Focus Board rele
   node scripts/release-pipeline.mjs <command> [options]
 
 Commands
-  preflight      refuse to start unless the tree, version, changelog, marketplace range and signing config can carry a release
+  preflight      refuse to start unless the tree, version, changelog, storyboard manifest, marketplace range and signing config can carry a release
   marketplace    deterministic check: the marketplace source.git.range covers the release version
   gates          run the full deterministic release-safety gate chain (tests, typecheck, build, gates, UAT, live smoke, shots)
   finalize       finalize commit on its own branch, stamp gates, push, open and merge its PR, fast-forward dev

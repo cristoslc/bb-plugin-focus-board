@@ -180,6 +180,49 @@ describe("preflight", () => {
     await expect(finalize(pipeline(fixture))).rejects.toThrow(/finalize:dirty-tree/);
   });
 
+  it("fails preflight when the storyboard manifest is missing, naming its path", async () => {
+    const fixture = fixtureRepo();
+    git(fixture.root, ["rm", "-q", "docs/releases/1.3.0/storyboard.yaml"]);
+    git(fixture.root, ["commit", "-q", "-m", "Drop the manifest"]);
+
+    const outcome = await preflight(pipeline(fixture));
+    const failure = outcome.failures.find((entry: { name: string }) => entry.name === "storyboard-valid");
+    expect(failure).toBeDefined();
+    expect(failure.detail).toContain("docs/releases/1.3.0/storyboard.yaml");
+  });
+
+  it("passes preflight for a dependency-only release whose manifest skips the Dependencies bullet", async () => {
+    const fixture = fixtureRepo();
+    writeFileSync(
+      join(fixture.root, "CHANGELOG.md"),
+      "# Changelog\n\n## [Unreleased]\n\n### Added\n\n### Changed\n\n#### Dependencies\n\n- **Dependency updates land in this release.**\n  - @get-bb/plugin-sdk 0.6.341 to 0.6.344\n\n### Fixed\n",
+    );
+    writeFileSync(
+      join(fixture.root, "docs/releases/1.3.0/storyboard.yaml"),
+      'version: 1.3.0\ndemos: []\nskips:\n  - bullet: "**Dependency updates land in this release.**"\n    reason: "Dependency refresh; no visible behavior change."\n',
+    );
+    git(fixture.root, ["commit", "-q", "-am", "Dependency-only release"]);
+
+    const outcome = await preflight(pipeline(fixture));
+    expect(outcome.failures).toEqual([]);
+  });
+
+  it("names every storyboard problem at preflight against the candidate version and unreleased bullets", async () => {
+    const fixture = fixtureRepo();
+    writeFileSync(
+      join(fixture.root, "docs/releases/1.3.0/storyboard.yaml"),
+      'version: 1.4.0\ndemos:\n  - bullet: "**A group\'s frame follows its cards into Done.**"\n    gif: docs/screenshots/release-demos/v1.3.0-group-frame.gif\n    caption: "Marking a member done draws the group frame in Done."\n    steps: "x"\n',
+    );
+    git(fixture.root, ["commit", "-q", "-am", "Wrong manifest version"]);
+
+    const outcome = await preflight(pipeline(fixture));
+    const failure = outcome.failures.find((entry: { name: string }) => entry.name === "storyboard-valid");
+    expect(failure).toBeDefined();
+    expect(failure.detail).toContain("docs/releases/1.3.0/storyboard.yaml");
+    expect(failure.detail).toContain("manifest:version-mismatch");
+    expect(failure.detail).toContain("manifest:bullets-unaccounted");
+  });
+
   it("names a version that is not a dev candidate, an empty group, and a missing signing key", async () => {
     const fixture = fixtureRepo();
     writeFileSync(
