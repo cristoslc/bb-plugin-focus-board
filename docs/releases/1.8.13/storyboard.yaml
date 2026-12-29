@@ -1,0 +1,12 @@
+version: 1.8.13
+# The 1.8.13 storyboard (2026-12-28). Two bullets, judged against
+# docs/releases/demo-gif-convention.md. Both are skipped, and the reasons are
+# different kinds: the split button's subject IS bb's own chrome, which the
+# harness cannot draw and a live page cannot publish; the dependency bullet
+# changes no screen at all.
+demos: []
+skips:
+  - bullet: "**The Focus Board actions on bb's own thread page are a split button: Mark Done is one click, with Snooze and New child thread in its menu.**"
+    reason: "The bullet's subject is bb's own split-button chrome, and the harness draws no host chrome: `?page=thread-header` mounts the three registrations as separate plain buttons inside a replica row, so a gif of it would film our replica rather than the split the bullet names, the false-claim shape the convention forbids. The honest alternative, filming bb's real thread page, would publish the operator's real workspace titles and sidebar in a public asset. The shipped shape is instead asserted live, read from the installed host: the main button reads Mark Done (Mark Not Done on a done thread) beside a More actions caret whose menu carries Snooze… and New child thread…, and at phone width the actions fold into bb's Thread actions menu. The live smoke's checks 4 and 6 now assert that shape."
+  - bullet: "**Dependency updates land in this release.**"
+    reason: "Dependency refresh; no visible behavior change."
