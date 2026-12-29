@@ -7,6 +7,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+### Changed
+
+### Fixed
+
+## [1.8.13] - 2026-12-28
+
+### Added
+
 #### The board
 
 - **The new Model view splits the board by the model each thread runs, next to Provider.** A lane pairs the provider with its model, so the same model id on two providers stays apart.
