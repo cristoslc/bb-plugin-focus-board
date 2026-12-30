@@ -1,0 +1,8 @@
+version: 1.8.14
+# The 1.8.14 storyboard (2026-12-30). A dependency-only release: the group's
+# one bullet is the update sweep's deterministic Dependencies line, which
+# changes no screen, so it takes the named skip the commission prescribes.
+demos: []
+skips:
+  - bullet: "**Dependency updates land in this release.**"
+    reason: "Dependency refresh; no visible behavior change."
