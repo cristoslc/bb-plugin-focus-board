@@ -9,6 +9,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+### Fixed
+
+## [1.8.14] - 2026-12-30
+
+### Added
+
+### Changed
+
 #### Dependencies
 
 - **Dependency updates land in this release.**
