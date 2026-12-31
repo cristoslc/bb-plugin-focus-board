@@ -10,6 +10,7 @@ export const UNRELEASED_ITEMS: readonly { text: string; children: string[]; grou
       "@get-bb/plugin-sdk 0.6.348 to 0.6.357",
       "@types/node 22.20.8 to 26.6.12",
       "jsdom 29.1.1 to 31.3.0",
+      "puppeteer-core 25.19.0 to 26.3.0",
       "ws 8.23.1 to 8.23.4"
     ],
     "group": "Dependencies"
