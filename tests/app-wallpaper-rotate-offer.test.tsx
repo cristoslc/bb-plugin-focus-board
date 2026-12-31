@@ -2,8 +2,9 @@
 // The one-time rotating-wallpaper offer end to end against the fake host:
 // fresh installs and upgraded profiles each see it once; declining leaves
 // every wallpaper setting byte-identical; accepting enables rotation with a
-// deterministic first pick while preserving dim/fit/zoom/focus; and the
-// daily rotation re-picks on load with the injected day.
+// deterministic first photo pick while preserving dim/fit/zoom/focus; and
+// rotation re-picks on load when the plugin version changes (including legacy
+// gradient migration), with the board showing the active photo's credit.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
@@ -16,13 +17,14 @@ import {
   wallpaperStoredValue,
   type WallpaperSettings,
 } from "../components/preferences";
-import { wallpaperPresetsInFamily } from "../components/wallpaper-presets";
+import { WALLPAPER_PRESETS } from "../components/wallpaper-presets";
+import { wallpaperPhotosInFamily } from "../components/wallpaper-photos";
 import {
   WALLPAPER_ROTATE_OFFER_KEY,
   wallpaperRotateOfferStoredValue,
 } from "../lib/wallpaper-rotate-offer";
-import { localDayKey } from "../lib/wallpaper-rotation";
 import {
+  APP_VERSION,
   CURRENT_UNRELEASED_FINGERPRINT,
   LAST_SEEN_UNRELEASED_KEY,
   LAST_SEEN_VERSION_KEY,
@@ -170,7 +172,7 @@ describe("fresh-install rotating-wallpaper offer", () => {
     expect(offerDialog()).toBeNull();
   });
 
-  it("accepting on a fresh profile enables rotation and applies a first random pick from the chosen family", async () => {
+  it("accepting on a fresh profile enables rotation and applies a first random photo pick from the chosen family", async () => {
     window.localStorage.clear();
     vi.spyOn(Math, "random").mockReturnValue(0);
     mountBoard();
@@ -185,16 +187,15 @@ describe("fresh-install rotating-wallpaper offer", () => {
 
     expect(window.localStorage.getItem(WALLPAPER_ROTATE_OFFER_KEY)).toBe("accepted");
     const stored = parseWallpaperStored(window.localStorage.getItem(WALLPAPER_KEY));
-    const pick = wallpaperPresetsInFamily("grey")[0];
+    const pick = wallpaperPhotosInFamily("grey")[0];
     expect(stored.rotation).toEqual({
       enabled: true,
       family: "grey",
-      presetId: pick.id,
-      pickedOn: localDayKey(new Date()),
+      photoId: pick.id,
+      pickedVersion: APP_VERSION,
     });
     expect(stored.global).toEqual({
       url: pick.url,
-      darkUrl: pick.darkUrl,
       dim: pick.dim,
     });
 
@@ -246,16 +247,15 @@ describe("upgrade rotating-wallpaper offer", () => {
 
     expect(window.localStorage.getItem(WALLPAPER_ROTATE_OFFER_KEY)).toBe("accepted");
     const stored = parseWallpaperStored(window.localStorage.getItem(WALLPAPER_KEY));
-    const pick = wallpaperPresetsInFamily("blue")[0];
+    const pick = wallpaperPhotosInFamily("blue")[0];
     expect(stored.rotation).toEqual({
       enabled: true,
       family: "blue",
-      presetId: pick.id,
-      pickedOn: localDayKey(new Date()),
+      photoId: pick.id,
+      pickedVersion: APP_VERSION,
     });
     expect(stored.global).toEqual({
       url: pick.url,
-      darkUrl: pick.darkUrl,
       dim: 0.6,
       fit: "cover",
       zoom: 2,
@@ -283,22 +283,22 @@ describe("upgrade rotating-wallpaper offer", () => {
   });
 });
 
-describe("daily rotation on load", () => {
-  const preset = wallpaperPresetsInFamily("blue")[0];
-  const otherPreset = wallpaperPresetsInFamily("blue")[1];
+describe("plugin-update rotation on load", () => {
+  const first = wallpaperPhotosInFamily("blue")[0];
+  const last = wallpaperPhotosInFamily("blue")[2];
 
-  it("re-picks when the stored pick day is stale, preserving crop settings and not offering", async () => {
+  it("re-picks a different photo when the stored pickedVersion is stale, preserving crop settings and not offering", async () => {
     window.localStorage.setItem(LAST_SEEN_VERSION_KEY, "1.8.14");
     window.localStorage.setItem(
       WALLPAPER_KEY,
       wallpaperStoredValue({
         ...LEGACY_SETTINGS,
-        global: { ...LEGACY_SETTINGS.global!, url: preset.url, darkUrl: preset.darkUrl, dim: 0.6 },
+        global: { ...LEGACY_SETTINGS.global!, url: first.url, dim: 0.6 },
         rotation: {
           enabled: true,
           family: "blue",
-          presetId: preset.id,
-          pickedOn: "2000-01-01",
+          photoId: first.id,
+          pickedVersion: "0.0.1",
         },
       }),
     );
@@ -311,12 +311,11 @@ describe("daily rotation on load", () => {
     expect(stored.rotation).toEqual({
       enabled: true,
       family: "blue",
-      presetId: otherPreset.id,
-      pickedOn: localDayKey(new Date()),
+      photoId: last.id,
+      pickedVersion: APP_VERSION,
     });
     expect(stored.global).toEqual({
-      url: otherPreset.url,
-      darkUrl: otherPreset.darkUrl,
+      url: last.url,
       dim: 0.6,
       fit: "cover",
       zoom: 2,
@@ -325,21 +324,145 @@ describe("daily rotation on load", () => {
     });
   });
 
-  it("does not touch the stored document when today's pick already landed", async () => {
+  it("migrates a legacy gradient rotation pick to a photo from the same family on first load and drops darkUrl", async () => {
     window.localStorage.setItem(LAST_SEEN_VERSION_KEY, "1.8.14");
-    const today = localDayKey(new Date());
+    const gradient = WALLPAPER_PRESETS.find((preset) => preset.id === "tide");
+    if (gradient === undefined) throw new Error("missing Tide gradient preset");
     window.localStorage.setItem(
       WALLPAPER_KEY,
       wallpaperStoredValue({
         ...LEGACY_SETTINGS,
-        global: { ...LEGACY_SETTINGS.global!, url: preset.url, darkUrl: preset.darkUrl, dim: 0.6 },
-        rotation: { enabled: true, family: "blue", presetId: preset.id, pickedOn: today },
+        global: {
+          url: gradient.url,
+          darkUrl: gradient.darkUrl,
+          dim: 0.6,
+          fit: "cover",
+          zoom: 2,
+          focusX: 25,
+          focusY: 75,
+        },
+        rotation: {
+          enabled: true,
+          family: "blue",
+          presetId: "tide",
+          pickedOn: "2026-12-30",
+        },
+      }),
+    );
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    mountBoard();
+    await boardPainted();
+
+    const stored = parseWallpaperStored(window.localStorage.getItem(WALLPAPER_KEY));
+    expect(stored.rotation).toEqual({
+      enabled: true,
+      family: "blue",
+      photoId: first.id,
+      pickedVersion: APP_VERSION,
+    });
+    expect(stored.rotation?.presetId).toBeUndefined();
+    expect(stored.rotation?.pickedOn).toBeUndefined();
+    expect(stored.global).toEqual({
+      url: first.url,
+      dim: 0.6,
+      fit: "cover",
+      zoom: 2,
+      focusX: 25,
+      focusY: 75,
+    });
+    expect(stored.global?.darkUrl).toBeUndefined();
+  });
+
+  it("does not touch the stored document when the stored pickedVersion matches", async () => {
+    window.localStorage.setItem(LAST_SEEN_VERSION_KEY, "1.8.14");
+    window.localStorage.setItem(
+      WALLPAPER_KEY,
+      wallpaperStoredValue({
+        ...LEGACY_SETTINGS,
+        global: { ...LEGACY_SETTINGS.global!, url: first.url, dim: 0.6 },
+        rotation: { enabled: true, family: "blue", photoId: first.id, pickedVersion: APP_VERSION },
       }),
     );
     const before = window.localStorage.getItem(WALLPAPER_KEY);
     mountBoard();
     await boardPainted();
     expect(window.localStorage.getItem(WALLPAPER_KEY)).toBe(before);
+  });
+});
+
+describe("board photo credit", () => {
+  const photo = wallpaperPhotosInFamily("green")[0];
+
+  it("shows creator and license linked to the source page while the catalog photo is the active wallpaper", async () => {
+    window.localStorage.setItem(LAST_SEEN_VERSION_KEY, "1.8.14");
+    window.localStorage.setItem(
+      WALLPAPER_KEY,
+      wallpaperStoredValue({
+        version: 1,
+        global: { url: photo.url, dim: 0.35 },
+        rotation: {
+          enabled: true,
+          family: "green",
+          photoId: photo.id,
+          pickedVersion: APP_VERSION,
+        },
+      }),
+    );
+    mountBoard();
+    await boardPainted();
+    const credit = document.querySelector("[data-wallpaper-photo-credit]");
+    expect(credit).not.toBeNull();
+    expect(credit?.getAttribute("aria-label")).toBe("Wallpaper photo credit");
+    const link = credit?.querySelector("a");
+    expect(link?.textContent).toContain(photo.creator);
+    expect(link?.textContent).toContain(photo.license);
+    expect(link?.getAttribute("href")).toBe(photo.sourceUrl);
+    expect(link?.getAttribute("target")).toBe("_blank");
+    expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(link?.getAttribute("title")).toContain(photo.title);
+    expect(credit?.className).toContain("pointer-events-none");
+    expect(credit?.className).toContain("max-w-[calc(100%-0.5rem)]");
+    expect(link?.className).toContain("pointer-events-auto");
+  });
+
+  it("renders no credit for a manually selected non-catalog wallpaper even when rotation is enabled", async () => {
+    window.localStorage.setItem(LAST_SEEN_VERSION_KEY, "1.8.14");
+    window.localStorage.setItem(
+      WALLPAPER_KEY,
+      wallpaperStoredValue({
+        ...LEGACY_SETTINGS,
+        global: { url: "https://example.com/custom.png", dim: 0.4 },
+        rotation: {
+          enabled: true,
+          family: "green",
+          photoId: photo.id,
+          pickedVersion: APP_VERSION,
+        },
+      }),
+    );
+    mountBoard();
+    await boardPainted();
+    expect(document.querySelector("[data-wallpaper-photo-credit]")).toBeNull();
+  });
+
+  it("renders no credit after the wallpaper is removed", async () => {
+    window.localStorage.setItem(LAST_SEEN_VERSION_KEY, "1.8.14");
+    window.localStorage.setItem(
+      WALLPAPER_KEY,
+      wallpaperStoredValue({
+        version: 1,
+        global: null,
+        rotation: {
+          enabled: false,
+          family: "green",
+          photoId: photo.id,
+          pickedVersion: APP_VERSION,
+        },
+      }),
+    );
+    mountBoard();
+    await boardPainted();
+    expect(document.querySelector("[data-wallpaper-photo-credit]")).toBeNull();
   });
 });
 

@@ -3,7 +3,9 @@
  * same versioned wallpaper document the url field does).
  *
  * - WALLPAPER_PRESETS: bundled SVG-gradient wallpapers shipped as data urls —
- *   offline-first, no third-party dependency, no licensing questions.
+ *   manual picker-gallery choices only; the rotating wallpaper picks from the
+ *   curated royalty-free photo catalog in components/wallpaper-photos.ts and
+ *   never selects a gradient preset.
  * - PICSUM_*: the deterministic Picsum Photos seed list for photo shuffles
  *   (keyless service, Unsplash-licensed photos served through picsum.photos).
  * - openverseSearchUrl / parseOpenverseResults: the keyless Openverse API
@@ -11,11 +13,9 @@
  */
 
 /**
- * The color families the rotating wallpaper picks from. Each family maps to
- * the bundled presets whose actual palette belongs to that color family, so a
- * rotation never crosses hues. The set is deliberately limited to families
- * the bundled presets genuinely support (Blue, Red, Green, Brown, Grey,
- * Orange), with at least two presets per family so a rotation has a choice.
+ * The color families the rotating wallpaper picks from: the curated photo
+ * catalog groups its photos under these six families (Blue, Red, Green,
+ * Brown, Grey, Orange) so a rotation never crosses hues.
  */
 export type WallpaperColorFamily = "blue" | "red" | "green" | "brown" | "grey" | "orange";
 
@@ -44,7 +44,7 @@ export function isWallpaperColorFamily(raw: unknown): raw is WallpaperColorFamil
 export interface WallpaperPreset {
   id: string;
   label: string;
-  /** The color family the rotating wallpaper groups this preset under. */
+  /** The gradient's own palette family (metadata only; rotation uses photos). */
   family: WallpaperColorFamily;
   url: string;
   darkUrl: string;
@@ -87,9 +87,8 @@ function gradientPreset(
 
 /** Twelve bundled Maine-flavored gradient wallpapers with a light and a dark
  *  palette each (the scheme flip swaps them live); the theme overlay stays
- *  subtle so cards do their own contrast work. The last four complete the
- *  Red/Green/Brown families for the rotating wallpaper, so every family has
- *  at least two genuinely matching presets. */
+ *  subtle so cards do their own contrast work. They remain manual choices in
+ *  the picker gallery; rotation never picks them. */
 export const WALLPAPER_PRESETS: readonly WallpaperPreset[] = [
   // Acadia's granite coast: grays warmed by sea-spray light.
   gradientPreset(
@@ -201,7 +200,7 @@ export const WALLPAPER_PRESETS: readonly WallpaperPreset[] = [
   ),
 ];
 
-/** The bundled presets that belong to one color family, in preset order. */
+/** The bundled presets whose own palette belongs to one color family, in preset order. */
 export function wallpaperPresetsInFamily(family: WallpaperColorFamily): readonly WallpaperPreset[] {
   return WALLPAPER_PRESETS.filter((preset) => preset.family === family);
 }

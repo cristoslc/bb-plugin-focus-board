@@ -40,6 +40,13 @@ describe("rotate wallpaper offer dialog", () => {
     expect(screen.getByRole("button", { name: "Keep my wallpaper" }).tagName).toBe("BUTTON");
     // The upgrade copy promises the existing settings are not touched until accepted.
     expect(document.body.textContent).toContain("dim, fit, and zoom stay as they are");
+    // Copy names the royalty-free photo rotation with attribution, never gradients.
+    expect(document.body.textContent).toContain("royalty-free photo");
+    expect(document.body.textContent).toContain("when it updates");
+    expect(document.body.textContent).toContain("creator and license credit");
+    expect(document.body.textContent).toContain("re-roll");
+    expect(document.body.textContent).not.toContain("bundled gradient");
+    expect(document.body.textContent).not.toContain("once a day");
   });
 
   it("reports the chosen family on accept and reports decline", () => {
@@ -74,6 +81,7 @@ describe("rotate wallpaper offer dialog", () => {
     expect(
       document.querySelector("[data-rotate-wallpaper-offer]")?.getAttribute("data-offer-scene"),
     ).toBe("fresh");
-    expect(document.body.textContent).toContain("A new bundled wallpaper picks at random");
+    expect(document.body.textContent).toContain("picks a new royalty-free photo at random");
+    expect(document.body.textContent).not.toContain("gradient");
   });
 });

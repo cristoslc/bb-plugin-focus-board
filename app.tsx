@@ -253,6 +253,7 @@ import { useIsCompactViewport } from "./components/ui/hooks/use-compact-viewport
 import { WallpaperActiveProvider } from "./components/wallpaper-contrast";
 import { PaneSheetCoverageProvider } from "./components/pane-sheet-coverage";
 import { WallpaperPaintLayer } from "./components/wallpaper-paint";
+import { WallpaperPhotoCredit } from "./components/wallpaper-photo-credit";
 import { EmptyState } from "./components/empty-state";
 import { LoadingView } from "./components/loading-view";
 import { SettingsModal, type SettingsTab } from "./components/settings-modal";
@@ -263,6 +264,7 @@ import {
   type WallpaperColorFamily,
 } from "./components/wallpaper-presets";
 import {
+  activeRotationPhoto,
   enableWallpaperRotation,
   resolveWallpaperRotationOnLoad,
 } from "./lib/wallpaper-rotation";
@@ -1323,7 +1325,7 @@ function BoardPage({ subPath }: { subPath: string }) {
     const parsed = parseWallpaperStored(readStoredText(WALLPAPER_KEY, ""));
     const resolved = resolveWallpaperRotationOnLoad(parsed, {
       rng: Math.random,
-      now: new Date(),
+      version: APP_VERSION,
     });
     if (resolved.changed) writeStored(WALLPAPER_KEY, wallpaperStoredValue(resolved.settings));
     return resolved.settings;
@@ -1712,7 +1714,7 @@ function BoardPage({ subPath }: { subPath: string }) {
     if (answer === "accepted") {
       const next = enableWallpaperRotation(wallpaper, family, {
         rng: Math.random,
-        now: new Date(),
+        version: APP_VERSION,
       }).settings;
       persistWallpaper(next);
     }
@@ -5060,6 +5062,7 @@ function BoardPage({ subPath }: { subPath: string }) {
   }
 
   const activeWallpaper = wallpaperLayerOf(wallpaper);
+  const activeWallpaperPhoto = activeRotationPhoto(wallpaper);
   return (
     <WallpaperActiveProvider active={activeWallpaper !== null}>
     {/* Publishes whether the compact pane covers the board, so the board can
@@ -5092,6 +5095,9 @@ function BoardPage({ subPath }: { subPath: string }) {
             opacity: activeWallpaper.dim,
           }}
         />
+      )}
+      {activeWallpaperPhoto === null ? null : (
+        <WallpaperPhotoCredit photo={activeWallpaperPhoto} />
       )}
       <div
         ref={boardRegionRef}

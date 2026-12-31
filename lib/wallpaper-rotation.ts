@@ -1,29 +1,35 @@
 /**
  * Rotating wallpaper: the pure, deterministic model behind the Appearance
- * controls and the on-load daily roll.
+ * controls and the on-load plugin-update roll.
  *
  * Meaning and cadence:
- * - A rotation picks ONE bundled gradient preset at random from the chosen
- *   color family (components/wallpaper-presets.ts).
- * - The cadence is one pick per LOCAL calendar day (`YYYY-MM-DD` from the
- *   injected clock). Opening the board on a new day rolls a fresh pick; a
- *   second load on the same day leaves the wallpaper alone. The roll is also
- *   applied immediately when rotation is enabled, re-rolled by hand, or when
- *   the chosen family changes while rotation is on.
- * - Both the random source and the clock are injected (`RotationEnv`), so the
- *   pick is fully deterministic in tests.
- * - A rotation only swaps the image (url + darkUrl); the existing active
+ * - A rotation picks ONE curated royalty-free photo at random from the chosen
+ *   color family (components/wallpaper-photos.ts); gradient presets are never
+ *   a rotation source.
+ * - The cadence is the plugin version, not the calendar: a user keeps the
+ *   same photo while `pickedVersion` matches the running version, and a new
+ *   Focus Board update (APP_VERSION differs) rolls a fresh photo from the
+ *   family. The roll also applies immediately when rotation is enabled,
+ *   re-rolled by hand, or when the chosen family changes while rotation is on.
+ * - A pick prefers a different catalog photo than the current one when the
+ *   family has more than one choice, and the random source and version are
+ *   injected (`RotationEnv`), so the pick is fully deterministic in tests.
+ * - Legacy gradient rotation documents (`presetId`/`pickedOn`, no `photoId`)
+ *   migrate on the next load even on the same day/version: the gradient is
+ *   replaced by a photo from the same family and its stale `darkUrl` is
+ *   dropped. Rotation off stays untouched.
+ * - A rotation only swaps the image (url, no darkUrl); the existing active
  *   layer's dim, fit, zoom, and focal point are carried over unchanged. A
- *   fresh profile with no active layer takes the picked preset's own dim.
+ *   fresh profile with no active layer takes the photo's own default dim.
  * - The sampled letterbox canvas color is deliberately dropped on a rotation
- *   because it was sampled from the previous image's edge, matching how the
- *   picker applies a preset.
+ *   because it was sampled from the previous image's edge.
  */
 import {
-  wallpaperPresetsInFamily,
-  type WallpaperColorFamily,
-  type WallpaperPreset,
-} from "../components/wallpaper-presets";
+  wallpaperPhotoById,
+  wallpaperPhotosInFamily,
+  type WallpaperPhoto,
+} from "../components/wallpaper-photos";
+import type { WallpaperColorFamily } from "../components/wallpaper-presets";
 import type {
   WallpaperLayer,
   WallpaperRotation,
@@ -35,11 +41,11 @@ export type WallpaperRandom = () => number;
 export interface RotationEnv {
   /** Random source in [0, 1); inject a deterministic stub in tests. */
   rng: WallpaperRandom;
-  /** The current clock; inject a fixed Date in tests. */
-  now: Date | number;
+  /** The running plugin version; a changed version rolls a fresh photo. */
+  version: string;
 }
 
-/** The local calendar day key that makes the daily cadence deterministic. */
+/** The local calendar day key (kept for legacy `pickedOn` document handling). */
 export function localDayKey(now: Date | number): string {
   const date = typeof now === "number" ? new Date(now) : now;
   const year = date.getFullYear();
@@ -48,40 +54,47 @@ export function localDayKey(now: Date | number): string {
   return `${year}-${month}-${day}`;
 }
 
-/** Pick one preset from a color family using the injected random source. */
+/**
+ * Pick one curated photo from a color family using the injected random
+ * source, preferring a different photo than `excludePhotoId` while the family
+ * has another choice.
+ */
 export function pickWallpaperFromFamily(
   family: WallpaperColorFamily,
   rng: WallpaperRandom,
-): WallpaperPreset {
-  const candidates = wallpaperPresetsInFamily(family);
-  if (candidates.length === 0) {
-    // Fail loud: a family with no bundled presets is a wiring bug, not a
+  excludePhotoId?: string,
+): WallpaperPhoto {
+  const all = wallpaperPhotosInFamily(family);
+  if (all.length === 0) {
+    // Fail loud: a family with no catalog photos is a wiring bug, not a
     // reason to silently paint nothing.
-    throw new Error(`wallpaper rotation: no bundled presets in family ${family}`);
+    throw new Error(`wallpaper rotation: no photos in family ${family}`);
   }
+  const different = excludePhotoId === undefined ? all : all.filter((photo) => photo.id !== excludePhotoId);
+  const candidates = different.length > 0 ? different : all;
   const sample = rng();
   const index = Number.isFinite(sample)
     ? Math.min(candidates.length - 1, Math.max(0, Math.floor(sample * candidates.length)))
     : 0;
-  const preset = candidates[index];
-  if (preset === undefined) {
+  const photo = candidates[index];
+  if (photo === undefined) {
     throw new Error(`wallpaper rotation: pick index ${index} out of range for ${family}`);
   }
-  return preset;
+  return photo;
 }
 
 /**
- * The next wallpaper layer for a picked preset: the new image variant while
- * the existing dim/fit/zoom/focus survive untouched.
+ * The next wallpaper layer for a picked photo: the new image while the
+ * existing dim/fit/zoom/focus survive untouched. No darkUrl and no letterbox
+ * canvas are carried over.
  */
-export function rotationPresetLayer(
+export function rotationPhotoLayer(
   active: WallpaperLayer | null,
-  preset: WallpaperPreset,
+  photo: WallpaperPhoto,
 ): WallpaperLayer {
   const layer: WallpaperLayer = {
-    url: preset.url,
-    darkUrl: preset.darkUrl,
-    dim: active === null ? preset.dim : active.dim,
+    url: photo.url,
+    dim: active === null ? photo.dim : active.dim,
   };
   if (active !== null) {
     if (active.fit !== undefined) layer.fit = active.fit;
@@ -94,44 +107,45 @@ export function rotationPresetLayer(
 
 function rotationWithPick(
   family: WallpaperColorFamily,
-  preset: WallpaperPreset,
-  today: string,
+  photo: WallpaperPhoto,
+  version: string,
 ): WallpaperRotation {
   return {
     enabled: true,
     family,
-    presetId: preset.id,
-    pickedOn: today,
+    photoId: photo.id,
+    pickedVersion: version,
   };
 }
 
-/** Apply one random pick from `family`, enabling rotation and preserving crop settings. */
+/** Apply one random photo pick from `family`, enabling rotation and preserving crop settings. */
 export function applyRotationPick(
   settings: WallpaperSettings,
   family: WallpaperColorFamily,
   env: RotationEnv,
-): { settings: WallpaperSettings; preset: WallpaperPreset } {
-  const preset = pickWallpaperFromFamily(family, env.rng);
-  const today = localDayKey(env.now);
+): { settings: WallpaperSettings; photo: WallpaperPhoto } {
+  const previousPhotoId = settings.rotation?.photoId;
+  const photo = pickWallpaperFromFamily(family, env.rng, previousPhotoId);
   return {
     settings: {
       version: 1,
-      global: rotationPresetLayer(settings.global, preset),
-      rotation: rotationWithPick(family, preset, today),
+      global: rotationPhotoLayer(settings.global, photo),
+      rotation: rotationWithPick(family, photo, env.version),
     },
-    preset,
+    photo,
   };
 }
 
 export interface RotationResolution {
   settings: WallpaperSettings;
-  preset: WallpaperPreset | null;
+  photo: WallpaperPhoto | null;
   changed: boolean;
 }
 
 /**
- * The on-load roll: when rotation is enabled and the stored pick day is not
- * today, pick a fresh preset from the chosen family and stamp today's date;
+ * The on-load roll: when rotation is enabled and the stored pick's version is
+ * not the running plugin version (or the pick is a legacy gradient/unknown
+ * photo), pick a fresh photo from the chosen family and stamp the version;
  * otherwise return the settings untouched.
  */
 export function resolveWallpaperRotationOnLoad(
@@ -140,14 +154,20 @@ export function resolveWallpaperRotationOnLoad(
 ): RotationResolution {
   const rotation = settings.rotation;
   if (rotation === undefined || !rotation.enabled) {
-    return { settings, preset: null, changed: false };
+    return { settings, photo: null, changed: false };
   }
-  const today = localDayKey(env.now);
-  if (rotation.pickedOn === today && rotation.presetId !== undefined) {
-    return { settings, preset: null, changed: false };
+  const currentPhoto =
+    rotation.photoId === undefined ? null : wallpaperPhotoById(rotation.photoId);
+  if (
+    rotation.pickedVersion === env.version &&
+    rotation.pickedVersion !== undefined &&
+    rotation.photoId !== undefined &&
+    currentPhoto !== null
+  ) {
+    return { settings, photo: null, changed: false };
   }
   const applied = applyRotationPick(settings, rotation.family, env);
-  return { settings: applied.settings, preset: applied.preset, changed: true };
+  return { settings: applied.settings, photo: applied.photo, changed: true };
 }
 
 /** Turn rotation on with a first pick from the chosen family. */
@@ -155,7 +175,7 @@ export function enableWallpaperRotation(
   settings: WallpaperSettings,
   family: WallpaperColorFamily,
   env: RotationEnv,
-): { settings: WallpaperSettings; preset: WallpaperPreset } {
+): { settings: WallpaperSettings; photo: WallpaperPhoto } {
   return applyRotationPick(settings, family, env);
 }
 
@@ -177,10 +197,10 @@ export function setWallpaperRotationFamily(
   settings: WallpaperSettings,
   family: WallpaperColorFamily,
   env: RotationEnv,
-): { settings: WallpaperSettings; preset: WallpaperPreset | null } {
+): { settings: WallpaperSettings; photo: WallpaperPhoto | null } {
   if (settings.rotation?.enabled === true) {
     const applied = applyRotationPick(settings, family, env);
-    return { settings: applied.settings, preset: applied.preset };
+    return { settings: applied.settings, photo: applied.photo };
   }
   const previous = settings.rotation;
   const rotation: WallpaperRotation =
@@ -189,7 +209,7 @@ export function setWallpaperRotationFamily(
       : { ...previous, enabled: false, family };
   return {
     settings: { ...settings, rotation },
-    preset: null,
+    photo: null,
   };
 }
 
@@ -197,10 +217,26 @@ export function setWallpaperRotationFamily(
 export function rerollWallpaperRotation(
   settings: WallpaperSettings,
   env: RotationEnv,
-): { settings: WallpaperSettings; preset: WallpaperPreset } {
+): { settings: WallpaperSettings; photo: WallpaperPhoto } {
   const rotation = settings.rotation;
   if (rotation === undefined || !rotation.enabled) {
     throw new Error("wallpaper rotation: cannot re-roll while rotation is off");
   }
   return applyRotationPick(settings, rotation.family, env);
+}
+
+/**
+ * The curated rotation photo actually painted as the active wallpaper, or
+ * null. Attribution is tied to the real active image, not merely to rotation
+ * being enabled: a custom wallpaper or a removed wallpaper renders no credit.
+ */
+export function activeRotationPhoto(settings: WallpaperSettings): WallpaperPhoto | null {
+  const layer = settings.global;
+  const rotation = settings.rotation;
+  if (layer === null || rotation === undefined || rotation.photoId === undefined) return null;
+  const photo = wallpaperPhotoById(rotation.photoId);
+  if (photo === null) return null;
+  if (layer.url !== photo.url) return null;
+  if (layer.darkUrl !== undefined && layer.darkUrl !== photo.url) return null;
+  return photo;
 }

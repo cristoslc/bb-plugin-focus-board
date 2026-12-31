@@ -50,8 +50,8 @@ export function RotateWallpaperOfferDialog({
           <DialogTitle>Rotate your wallpaper?</DialogTitle>
           <DialogDescription>
             {scene === "fresh"
-              ? "A new bundled wallpaper picks at random from a color family you choose, once a day. Your current wallpaper, dim, fit, and zoom stay as they are until you turn it on."
-              : "Focus Board can pick a new bundled wallpaper at random from a color family you choose, once a day. Your current wallpaper, dim, fit, and zoom stay as they are until you turn it on."}
+              ? "Focus Board picks a new royalty-free photo at random from a color family you choose when it updates, with creator and license credit shown on the board. Your current wallpaper, dim, fit, and zoom stay as they are until you turn it on."
+              : "Focus Board can pick a new royalty-free photo at random from a color family you choose when it updates, with creator and license credit shown on the board. Your current wallpaper, dim, fit, and zoom stay as they are until you turn it on."}
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-1.5">
@@ -75,9 +75,9 @@ export function RotateWallpaperOfferDialog({
             ))}
           </select>
           <p className="text-[11px] leading-relaxed text-muted-foreground">
-            Each day&apos;s pick is one bundled gradient wallpaper from the
-            chosen family, and you can re-roll it any time in Focus Board
-            settings.
+            Each pick is one royalty-free photo from the chosen family, shown
+            with its creator and license credit. A new Focus Board update picks
+            a fresh photo, and you can re-roll it any time in settings.
           </p>
         </div>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -91,7 +91,7 @@ export function RotateWallpaperOfferDialog({
               Turn on rotating wallpaper
             </span>
             <span className="text-xs leading-relaxed text-muted-foreground">
-              Enables daily rotation from the {WALLPAPER_COLOR_FAMILIES.find((f) => f.id === family)?.label ?? "Blue"} family.
+              Enables photo rotation from the {WALLPAPER_COLOR_FAMILIES.find((f) => f.id === family)?.label ?? "Blue"} family, with credit on the board.
             </span>
           </button>
           <button
