@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import {
   Dialog,
   DialogContent,
@@ -85,6 +85,37 @@ export type SweepWrite = {
   key: SweepSettingKey;
   value: number | ArchiveUnit;
 };
+
+/**
+ * While the desktop panel has content below its fold, a small gradient rides
+ * the frame's bottom edge: the fixed 440px body scrolls silently (macOS
+ * overlay scrollbars hide themselves at rest), so a line sliced by the edge
+ * reads as a rendering glitch unless the continuation is signaled. The hint
+ * retires once the scroll reaches its end and never renders on a compact
+ * viewport, where the sheet is the one scroll surface. jsdom reports zero
+ * layout metrics, so unit tests stub scrollHeight/clientHeight/scrollTop
+ * explicitly (the same way the paint-state tests stub rects).
+ */
+function usePanelHasMoreBelow(
+  panelRef: RefObject<HTMLElement | null>,
+  tab: SettingsTab,
+  open: boolean,
+): boolean {
+  const [hasMore, setHasMore] = useState(false);
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (panel === null) return undefined;
+    const update = () => {
+      setHasMore(panel.scrollTop + panel.clientHeight < panel.scrollHeight - 1);
+    };
+    update();
+    panel.addEventListener("scroll", update, { passive: true });
+    return () => {
+      panel.removeEventListener("scroll", update);
+    };
+  }, [panelRef, tab, open]);
+  return hasMore;
+}
 
 export function SettingsModal({
   open,
@@ -181,6 +212,8 @@ export function SettingsModal({
   onWallpaperChange: (next: WallpaperSettings) => void;
 }) {
   const isCompactViewport = useIsCompactViewport();
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const hasMoreBelow = usePanelHasMoreBelow(panelRef, tab, open);
   if (!open) return null;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -241,6 +274,7 @@ export function SettingsModal({
             ))}
           </div>
           <div
+            ref={panelRef}
             role="tabpanel"
             className={cn(
               "min-w-0 flex-1 pr-1",
@@ -295,6 +329,18 @@ export function SettingsModal({
             )}
             {tab === "whats-new" && <WhatsNewFeed entries={entries} />}
             {tab === "about" && <AboutContent />}
+            {!isCompactViewport && hasMoreBelow && (
+              <div
+                aria-hidden
+                data-settings-panel-fade=""
+                // Sticky pins the gradient to the panel's visible bottom edge
+                // whatever the scroll position, and the negative bottom margin
+                // collapses its flow slot, so the hint never changes the
+                // content height it measures.
+                className="pointer-events-none sticky bottom-0 -mb-6 h-6"
+                style={{ background: "linear-gradient(to top, var(--background), transparent)" }}
+              />
+            )}
           </div>
         </div>
       </DialogContent>

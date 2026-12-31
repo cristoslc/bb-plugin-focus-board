@@ -668,6 +668,41 @@ describe("settings modal: shell", () => {
     // carries the scroll now.
     expect(feed?.className).not.toContain("max-h-");
   });
+
+  it("signals clipped content: a bottom fade rides the desktop panel while more sits below the fold", () => {
+    renderModal({ tab: "whats-new" });
+    const panel = document.querySelector<HTMLElement>('[role="tabpanel"]');
+    if (panel === null) throw new Error("tabpanel not found");
+    const fade = () => document.querySelector('[data-settings-panel-fade]');
+    // jsdom has no layout: every panel reports zero metrics, so the fade
+    // stays off until a test stubs them the way the paint-state tests stub
+    // rects. A panel with nothing below the fold must not hint at more.
+    expect(fade()).toBeNull();
+    Object.defineProperty(panel, "scrollHeight", { value: 800, configurable: true });
+    Object.defineProperty(panel, "clientHeight", { value: 440, configurable: true });
+    Object.defineProperty(panel, "scrollTop", { value: 0, configurable: true });
+    fireEvent.scroll(panel);
+    expect(fade()).not.toBeNull();
+    // Scrolled to the end, the continuation is on screen: the fade retires
+    // instead of tinting the last line forever.
+    Object.defineProperty(panel, "scrollTop", { value: 360, configurable: true });
+    fireEvent.scroll(panel);
+    expect(fade()).toBeNull();
+  });
+
+  it("keeps the compact sheet fade-free — the sheet, not a nested panel, is the scroll surface", async () => {
+    renderModal({ tab: "whats-new" }, { compact: true });
+    await screen.findByRole("tablist");
+    const panel = document.querySelector<HTMLElement>('[role="tabpanel"]');
+    if (panel === null) throw new Error("tabpanel not found");
+    // Even with metrics that would overflow a desktop panel, the compact
+    // sheet scrolls as a whole and carries no inner continuation hint.
+    Object.defineProperty(panel, "scrollHeight", { value: 800, configurable: true });
+    Object.defineProperty(panel, "clientHeight", { value: 440, configurable: true });
+    Object.defineProperty(panel, "scrollTop", { value: 0, configurable: true });
+    fireEvent.scroll(panel);
+    expect(document.querySelector('[data-settings-panel-fade]')).toBeNull();
+  });
 });
 
 describe("settings modal: compact viewport", () => {
