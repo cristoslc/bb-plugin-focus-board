@@ -102,18 +102,19 @@ export function useBoardGeometry(): BoardGeometry | null {
 
 /** The image-side fitted fractions of a paint: dw = the image's display
  *  width as a fraction of the board's width, dh likewise vertically.
- *  "contain" fits inside (a factor below 1 on the long axis); "cover"
- *  overflows (a factor above 1 on the long axis). */
+ *  "contain" fits inside (a factor below 1 on the long axis); "cover" (the
+ *  default when no fit is stored) overflows (a factor above 1 on the long
+ *  axis). */
 function fittedFractions(
   boardAspect: number,
   imageAspect: number,
   fit: WallpaperFit | undefined,
 ): { dw: number; dh: number } {
   const ratio = imageAspect / boardAspect;
-  if (fit === "cover") {
-    return { dw: Math.max(1, ratio), dh: Math.max(1, 1 / ratio) };
+  if (fit === "contain") {
+    return { dw: Math.min(1, ratio), dh: Math.min(1, 1 / ratio) };
   }
-  return { dw: Math.min(1, ratio), dh: Math.min(1, 1 / ratio) };
+  return { dw: Math.max(1, ratio), dh: Math.max(1, 1 / ratio) };
 }
 
 /** The board's crop window over the image, as fractions of the image box in

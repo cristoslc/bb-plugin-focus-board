@@ -197,13 +197,32 @@ describe("wallpaper picker (Appearance tab content)", () => {
     });
   });
 
-  it("the fit toggle marks the stored mode with aria-pressed and no-ops while no wallpaper is active", () => {
+  it("the fit toggle defaults to fill (cover), marks the stored mode, and no-ops while no wallpaper is active", () => {
     const { onWallpaperChange } = renderPicker(NO_WALLPAPER);
     const letterbox = screen.getByRole("button", { name: "Wallpaper fit: letterbox" });
-    expect(letterbox.getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByRole("button", { name: "Wallpaper fit: fill" }).getAttribute("aria-pressed")).toBe("false");
+    expect(letterbox.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: "Wallpaper fit: fill" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Wallpaper fit: fill" }));
     expect(onWallpaperChange).not.toHaveBeenCalled();
+  });
+
+  it("a fresh gallery pick stores the compact layer without a fit field, and an explicit letterbox click stores contain", () => {
+    const fresh = renderPicker(NO_WALLPAPER);
+    fireEvent.click(screen.getByRole("button", { name: "Picsum: focus-board-3" }));
+    expect(fresh.onWallpaperChange).toHaveBeenCalledWith({
+      version: 1,
+      global: { url: "https://picsum.photos/seed/focus-board-3/1920/1080", dim: 0.35 },
+    });
+    fresh.unmount();
+    const active = renderPicker({
+      version: 1,
+      global: { url: "https://example.com/w.png", dim: 0.5 },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Wallpaper fit: letterbox" }));
+    expect(active.onWallpaperChange).toHaveBeenCalledWith({
+      version: 1,
+      global: { url: "https://example.com/w.png", dim: 0.5, fit: "contain" },
+    });
   });
 
   it("the zoom slider commits a zoom factor and no-ops while no wallpaper is active", () => {

@@ -19,6 +19,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+#### The board
+
+- **Wallpapers fill the whole board at any window ratio instead of letterboxing.** Layers without a saved fit now crop to cover wide, standard, and tall windows, and Letterbox stays an explicit choice.
+
 ## [1.8.14] - 2026-12-30
 
 ### Added

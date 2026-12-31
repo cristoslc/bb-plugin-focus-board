@@ -11,5 +11,10 @@ export const UNRELEASED_ITEMS: readonly { text: string; children: string[]; grou
       "ws 8.23.1 to 8.23.4"
     ],
     "group": "Dependencies"
+  },
+  {
+    "text": "**Wallpapers fill the whole board at any window ratio instead of letterboxing.** Layers without a saved fit now crop to cover wide, standard, and tall windows, and Letterbox stays an explicit choice.",
+    "children": [],
+    "group": "The board"
   }
 ];
