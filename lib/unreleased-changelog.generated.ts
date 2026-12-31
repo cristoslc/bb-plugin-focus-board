@@ -3,7 +3,8 @@ export const UNRELEASED_ITEMS: readonly { text: string; children: string[]; grou
   {
     "text": "**Dependency updates land in this release.**",
     "children": [
-      "@get-bb/plugin-sdk 0.6.344 to 0.6.348"
+      "@get-bb/plugin-sdk 0.6.344 to 0.6.348",
+      "ws 8.23.1 to 8.23.4"
     ],
     "group": "Dependencies"
   }
