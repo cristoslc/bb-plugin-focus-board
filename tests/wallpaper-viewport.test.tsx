@@ -8,7 +8,7 @@
 // clipped copy of the image at the paint's scale, the sampled letterbox
 // canvas behind it, and the board's real footprint as a porthole carrying
 // the host chrome spread, the dim scrim, and the lane/card silhouettes.
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { WallpaperViewport, averageEdgeColor, cropWindowOf, focusForCropWindowCenter, wallpaperPreviewStyle } from "../components/wallpaper-viewport";
 import type { BoardGeometry } from "../components/wallpaper-viewport";
@@ -38,6 +38,21 @@ const GEOMETRY: BoardGeometry = {
 };
 
 afterEach(cleanup);
+
+beforeEach(() => {
+  // jsdom 31 models one connected mouse (pointer id 1) and its
+  // Element.setPointerCapture throws NotFoundError for any other pointer
+  // id — a synthetic second pinch finger is never an "active pointer" in
+  // jsdom's input model. The pinch logic under test tracks its own pointer
+  // map and never reads capture state, so the capture calls are stubbed to
+  // the no-op they were under jsdom 29, which had no capture at all.
+  vi.spyOn(HTMLElement.prototype, "setPointerCapture").mockImplementation(() => {});
+  vi.spyOn(HTMLElement.prototype, "releasePointerCapture").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("cropWindowOf (pure crop math)", () => {
   it("a fully-fitted paint puts the whole window over the whole image", () => {

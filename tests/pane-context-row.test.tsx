@@ -45,6 +45,7 @@ const noop = () => {};
 afterEach(() => {
   cleanup();
   chatHolder.content = null;
+  document.body.replaceChildren();
 });
 
 function paneThread(context: Parameters<typeof ThreadPane>[0]["thread"]["context"]) {
@@ -102,8 +103,14 @@ function chatWith(html: string) {
 }
 
 function rooted(html: string) {
+  // jsdom 31's style engine computes styles only inside the document tree:
+  // a detached fixture reads empty computed styles (display "", opacity "",
+  // overflow ""), so every ancestor would read as visible. The probe always
+  // walks attached DOM in production, so the fixture attaches here and
+  // afterEach clears the body.
   const root = document.createElement("div");
   root.innerHTML = html;
+  document.body.appendChild(root);
   return root;
 }
 

@@ -6,7 +6,7 @@
 // settings document; the Remove row (rendered only while a wallpaper is
 // active) drops it back to global: null. The toolbar mounts no picker — that
 // absence is pinned by tests/board-toolbar-layout.test.tsx.
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { WallpaperPicker } from "../components/wallpaper-picker";
 import { WALLPAPER_PRESETS } from "../components/wallpaper-presets";
@@ -25,6 +25,21 @@ function renderPicker(
 const NO_WALLPAPER: WallpaperSettings = { version: 1, global: null };
 
 afterEach(cleanup);
+
+beforeEach(() => {
+  // jsdom 31 models one connected mouse (pointer id 1) and its
+  // Element.setPointerCapture throws NotFoundError for any other pointer
+  // id — a synthetic second pinch finger is never an "active pointer" in
+  // jsdom's input model. The pinch logic under test tracks its own pointer
+  // map and never reads capture state, so the capture calls are stubbed to
+  // the no-op they were under jsdom 29, which had no capture at all.
+  vi.spyOn(HTMLElement.prototype, "setPointerCapture").mockImplementation(() => {});
+  vi.spyOn(HTMLElement.prototype, "releasePointerCapture").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("wallpaper picker (Appearance tab content)", () => {
   it("renders the url input and dim slider inline — no trigger, no popover", () => {
