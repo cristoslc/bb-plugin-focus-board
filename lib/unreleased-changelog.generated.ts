@@ -23,5 +23,10 @@ export const UNRELEASED_ITEMS: readonly { text: string; children: string[]; grou
     "text": "**Very long What's-new lists scroll in the settings modal instead of clipping a line at the bottom edge.** A soft fade signals more content and retires when you reach the end.",
     "children": [],
     "group": "Settings"
+  },
+  {
+    "text": "**Very long What's-new lists scroll in the settings modal instead of clipping a line at the bottom edge.** A soft fade signals more content and retires when you reach the end.",
+    "children": [],
+    "group": "Settings"
   }
 ];

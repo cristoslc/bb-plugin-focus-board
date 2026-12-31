@@ -29,6 +29,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Very long What's-new lists scroll in the settings modal instead of clipping a line at the bottom edge.** A soft fade signals more content and retires when you reach the end.
 
+#### Settings
+
+- **Very long What's-new lists scroll in the settings modal instead of clipping a line at the bottom edge.** A soft fade signals more content and retires when you reach the end.
+
 ## [1.8.14] - 2026-12-30
 
 ### Added
