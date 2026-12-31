@@ -1,0 +1,64 @@
+# Operator-assisted E2E: the rotating-wallpaper offer and controls on a phone.
+#
+# At 390x844 the one-time offer dialog opens as a bottom sheet, declining it
+# closes it without touching the wallpaper, and the Appearance tab's settings
+# sheet exposes the rotating-wallpaper toggle, labeled color-family select,
+# current-pick readout, and re-roll control. Turning rotation on applies a
+# first random pick (so the current pick stops reading None) and re-roll keeps
+# it applied.
+#
+# Run: npm run uat -- tests/manual/uat-wallpaper-rotation.yaml
+suite: wallpaper-rotation
+harness:
+  config: scripts/screenshot/vite.config.ts
+  port: 5207
+defaults:
+  groupBy: status
+  theme: dark
+  viewport: { width: 390, height: 844 }
+
+steps:
+  - id: offer-appears-on-phone-first-launch
+    title: The rotating-wallpaper offer shows on phone
+    goto: "?groupBy=status&lastSeenUnreleased=current&rotateWallpaperOffer=show"
+    assert:
+      - text_visible: "Rotate your wallpaper?"
+      - aria_present: "Rotating wallpaper color family"
+      - text_visible: "Keep my wallpaper"
+
+  - id: declining-closes-the-offer
+    title: Declining the rotating-wallpaper offer closes it
+    gestures:
+      - click_aria: "Keep my wallpaper"
+    assert:
+      - text_hidden: "Rotate your wallpaper?"
+      - aria_absent: "Rotating wallpaper color family"
+
+  - id: appearance-tab-lists-the-rotation-controls
+    title: The Appearance tab lists the rotating wallpaper controls
+    gestures:
+      - click_aria: "Focus Board settings"
+      - click_aria: "Appearance"
+    assert:
+      - text_visible: "Rotating wallpaper"
+      - aria_present: "Rotating wallpaper enabled"
+      - aria_present: "Rotating wallpaper color family"
+      - aria_present: "Re-roll rotating wallpaper"
+      - text_visible: "Current pick:"
+
+  - id: toggling-rotation-on-picks-a-wallpaper
+    title: Turning rotation on applies a first pick from the selected family
+    gestures:
+      - click_aria: "Rotating wallpaper enabled"
+    assert:
+      - text_visible: "Current pick:"
+      - text_hidden: "Current pick: None"
+
+  - id: re-roll-keeps-rotation-on-with-a-pick
+    title: Re-rolling picks another bundled wallpaper from the family
+    gestures:
+      - click_aria: "Re-roll rotating wallpaper"
+    assert:
+      - text_visible: "Rotating wallpaper"
+      - text_visible: "Current pick:"
+      - text_hidden: "Current pick: None"

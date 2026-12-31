@@ -90,6 +90,8 @@ function pair(name: string): HTMLElement {
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", StubResizeObserver);
   window.localStorage.clear();
+  // The rotating-wallpaper first-launch offer is already answered so this suite tests its own surfaces.
+  window.localStorage.setItem("focus-board:wallpaperRotateOffer", "declined");
   window.localStorage.setItem(GROUP_BY_KEY, "none");
   seedFakeThreads(fixtureThreads());
 });

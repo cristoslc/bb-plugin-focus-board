@@ -99,6 +99,8 @@ function fixtureThreads() {
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", StubResizeObserver);
   window.localStorage.clear();
+  // The rotating-wallpaper first-launch offer is already answered so this suite tests its own surfaces.
+  window.localStorage.setItem("focus-board:wallpaperRotateOffer", "declined");
   seedFakeThreads(fixtureThreads());
   // The family is stored folded: the exact state the report describes.
   window.localStorage.setItem("focus-board:collapsedFamilies", JSON.stringify(["thr_parent"]));

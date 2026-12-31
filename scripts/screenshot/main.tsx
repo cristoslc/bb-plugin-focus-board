@@ -37,6 +37,7 @@ import {
   wallpaperStoredValue,
 } from "../../components/preferences";
 import { WALLPAPER_PRESETS } from "../../components/wallpaper-presets";
+import { WALLPAPER_ROTATE_OFFER_KEY } from "../../lib/wallpaper-rotate-offer";
 
 // Seed before the app's useState initializers read localStorage (they run at
 // render time below, after these writes).
@@ -167,6 +168,24 @@ if (wallpaperPreset === "photo") {
   );
 } else {
   window.localStorage.setItem(WALLPAPER_KEY, JSON.stringify({ version: 1, global: null }));
+}
+
+// Seed the one-time rotating-wallpaper offer marker. Every harness profile
+// starts answered ("declined") so existing suites and release shots never meet
+// the offer dialog over their own surface. `?rotateWallpaperOffer=show` removes
+// the marker so a suite can drive the offer (with the harness's seeded board
+// state it reads as the upgrade scene); `accepted`/`declined` seed that answer.
+const rotateWallpaperOffer = params.get("rotateWallpaperOffer");
+if (rotateWallpaperOffer === null || rotateWallpaperOffer === "declined") {
+  window.localStorage.setItem(WALLPAPER_ROTATE_OFFER_KEY, "declined");
+} else if (rotateWallpaperOffer === "show") {
+  window.localStorage.removeItem(WALLPAPER_ROTATE_OFFER_KEY);
+} else if (rotateWallpaperOffer === "accepted") {
+  window.localStorage.setItem(WALLPAPER_ROTATE_OFFER_KEY, "accepted");
+} else {
+  throw new Error(
+    `harness: unknown rotateWallpaperOffer ${JSON.stringify(rotateWallpaperOffer)} (have show, accepted, declined)`,
+  );
 }
 
 // Seed the persisted collapsed-family store: `?collapsed=id1,id2` folds those

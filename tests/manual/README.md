@@ -98,7 +98,11 @@ through `puppeteer-core` (nothing is downloaded), writes a report per suite to
   class alone cannot flip a `dark:` variant.
 - `aria_present` / `aria_absent` (`Search`) assert a control by its exact aria-label — the visibility check for labelled icon buttons the page text cannot see (the search field's button).
 - The harness seeds the what's-new state via `?lastSeenVersion=<version>`
-  (absent → first visit stamps the running version as seen).
+  (absent → first visit stamps the running version as seen). It also seeds the
+  one-time rotating-wallpaper offer as already declined so suites never meet
+  that dialog over their own surface; `?rotateWallpaperOffer=show` leaves it
+  unanswered for a suite that drives the offer (and `accepted`/`declined` seed
+  that answer).
 - `column` assertions read a lane by `data-column-id`, from the top-level
   cards' hrefs; `ranked` reports whether the lane has a STORED order
   (`data-column-ordered`), and `rank_slots` how many cards offer themselves as

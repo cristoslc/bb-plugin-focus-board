@@ -147,6 +147,8 @@ beforeEach(() => {
     dispatchEvent: () => false,
   }) as unknown as MediaQueryList);
   window.localStorage.clear();
+  // The rotating-wallpaper first-launch offer is already answered so this suite tests its own surfaces.
+  window.localStorage.setItem("focus-board:wallpaperRotateOffer", "declined");
   window.localStorage.setItem(LAST_SEEN_UNRELEASED_KEY, CURRENT_UNRELEASED_FINGERPRINT);
   forgetBoardSnapshot();
   seedFakeLinks({});

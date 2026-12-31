@@ -10,9 +10,42 @@
  *   (openly licensed images), the picker's searchable photo source.
  */
 
+/**
+ * The color families the rotating wallpaper picks from. Each family maps to
+ * the bundled presets whose actual palette belongs to that color family, so a
+ * rotation never crosses hues. The set is deliberately limited to families
+ * the bundled presets genuinely support (Blue, Red, Green, Brown, Grey,
+ * Orange), with at least two presets per family so a rotation has a choice.
+ */
+export type WallpaperColorFamily = "blue" | "red" | "green" | "brown" | "grey" | "orange";
+
+export const WALLPAPER_COLOR_FAMILIES: readonly {
+  id: WallpaperColorFamily;
+  label: string;
+}[] = [
+  { id: "blue", label: "Blue" },
+  { id: "red", label: "Red" },
+  { id: "green", label: "Green" },
+  { id: "brown", label: "Brown" },
+  { id: "grey", label: "Grey" },
+  { id: "orange", label: "Orange" },
+];
+
+/** The family a fresh profile (or a stored garbage family) rotates from. */
+export const DEFAULT_WALLPAPER_COLOR_FAMILY: WallpaperColorFamily = "blue";
+
+export function isWallpaperColorFamily(raw: unknown): raw is WallpaperColorFamily {
+  return (
+    typeof raw === "string" &&
+    WALLPAPER_COLOR_FAMILIES.some((family) => family.id === raw)
+  );
+}
+
 export interface WallpaperPreset {
   id: string;
   label: string;
+  /** The color family the rotating wallpaper groups this preset under. */
+  family: WallpaperColorFamily;
   url: string;
   darkUrl: string;
   dim: number;
@@ -27,6 +60,7 @@ function svgDataUrl(svg: string): string {
 function gradientPreset(
   id: string,
   label: string,
+  family: WallpaperColorFamily,
   light: readonly [string, string, string],
   dark: readonly [string, string, string],
   dim: number,
@@ -48,17 +82,20 @@ function gradientPreset(
     `<rect width="1920" height="1080" fill="url(#r)"/>`,
     `</svg>`,
   ].join("");
-  return { id, label, url: svgDataUrl(svg(light)), darkUrl: svgDataUrl(svg(dark)), dim };
+  return { id, label, family, url: svgDataUrl(svg(light)), darkUrl: svgDataUrl(svg(dark)), dim };
 }
 
-/** Eight bundled Maine-flavored gradient wallpapers with a light and a dark
+/** Twelve bundled Maine-flavored gradient wallpapers with a light and a dark
  *  palette each (the scheme flip swaps them live); the theme overlay stays
- *  subtle so cards do their own contrast work. */
+ *  subtle so cards do their own contrast work. The last four complete the
+ *  Red/Green/Brown families for the rotating wallpaper, so every family has
+ *  at least two genuinely matching presets. */
 export const WALLPAPER_PRESETS: readonly WallpaperPreset[] = [
   // Acadia's granite coast: grays warmed by sea-spray light.
   gradientPreset(
     "acadia",
     "Acadia",
+    "grey",
     ["#4a5158", "#8f9aa3", "#dfe6ea"],
     ["#14181d", "#3a444d", "#77828d"],
     0.25,
@@ -67,6 +104,7 @@ export const WALLPAPER_PRESETS: readonly WallpaperPreset[] = [
   gradientPreset(
     "blueberry",
     "Blueberry",
+    "blue",
     ["#2e1a5e", "#5b3fa8", "#c7b8f0"],
     ["#170b31", "#40247e", "#7c5cd6"],
     0.25,
@@ -75,6 +113,7 @@ export const WALLPAPER_PRESETS: readonly WallpaperPreset[] = [
   gradientPreset(
     "lobster",
     "Lobster",
+    "red",
     ["#7f1d1d", "#dc2626", "#fca5a5"],
     ["#450a0a", "#991b1b", "#ef4444"],
     0.25,
@@ -83,6 +122,7 @@ export const WALLPAPER_PRESETS: readonly WallpaperPreset[] = [
   gradientPreset(
     "pine",
     "Pine",
+    "green",
     ["#0f2417", "#2f6b3f", "#a3d9a5"],
     ["#05130b", "#14532d", "#4ade80"],
     0.25,
@@ -91,6 +131,7 @@ export const WALLPAPER_PRESETS: readonly WallpaperPreset[] = [
   gradientPreset(
     "fog",
     "Fog",
+    "grey",
     ["#6b7280", "#9ca3af", "#e5e7eb"],
     ["#111827", "#374151", "#6b7280"],
     0.25,
@@ -99,6 +140,7 @@ export const WALLPAPER_PRESETS: readonly WallpaperPreset[] = [
   gradientPreset(
     "tide",
     "Tide",
+    "blue",
     ["#0c4a6e", "#0284c7", "#bae6fd"],
     ["#082f49", "#0369a1", "#38bdf8"],
     0.25,
@@ -107,6 +149,7 @@ export const WALLPAPER_PRESETS: readonly WallpaperPreset[] = [
   gradientPreset(
     "dawn",
     "Dawn",
+    "orange",
     ["#7c2d12", "#ea580c", "#fed7aa"],
     ["#431407", "#c2410c", "#fdba74"],
     0.25,
@@ -115,11 +158,58 @@ export const WALLPAPER_PRESETS: readonly WallpaperPreset[] = [
   gradientPreset(
     "foliage",
     "Foliage",
+    "orange",
     ["#5c2e0e", "#b45309", "#fbbf24"],
     ["#3b1606", "#92400e", "#f59e0b"],
     0.25,
   ),
+  // Cranberry bog harvest: deep crimson through a pale pink lift.
+  gradientPreset(
+    "cranberry",
+    "Cranberry",
+    "red",
+    ["#5b0f1e", "#be123c", "#fecdd3"],
+    ["#2e0810", "#9f1239", "#fb7185"],
+    0.25,
+  ),
+  // Forest floor moss: olive greens with a sunlit lime tip.
+  gradientPreset(
+    "moss",
+    "Moss",
+    "green",
+    ["#1f2a1a", "#4d7c0f", "#d9f99d"],
+    ["#0f170c", "#3f6212", "#a3e635"],
+    0.25,
+  ),
+  // Cedar shingle: warm weathered browns through a cream highlight.
+  gradientPreset(
+    "cedar",
+    "Cedar",
+    "brown",
+    ["#3b2416", "#7c4a2d", "#d6b08c"],
+    ["#20120a", "#5a3520", "#a47a55"],
+    0.25,
+  ),
+  // Peat bog: dark earth browns with a tan moss glow.
+  gradientPreset(
+    "bog",
+    "Bog",
+    "brown",
+    ["#3a2a1a", "#7a5a33", "#d9b98c"],
+    ["#1f150b", "#5e4426", "#a88656"],
+    0.25,
+  ),
 ];
+
+/** The bundled presets that belong to one color family, in preset order. */
+export function wallpaperPresetsInFamily(family: WallpaperColorFamily): readonly WallpaperPreset[] {
+  return WALLPAPER_PRESETS.filter((preset) => preset.family === family);
+}
+
+/** The bundled preset with an id, or null when the id is unknown. */
+export function wallpaperPresetById(id: string): WallpaperPreset | null {
+  return WALLPAPER_PRESETS.find((preset) => preset.id === id) ?? null;
+}
 
 /** Stable seeds: the shuffle is deterministic, so a thumbnail and the url it
  *  commits never disagree about which photo they show. */

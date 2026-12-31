@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Rotating wallpaper picks one bundled gradient at random from a color family once a day.** Accept the one-time offer or turn it on in Appearance, re-roll any time, and keep your existing dim, fit, zoom, and focus.
+
 ### Changed
 
 #### Dependencies

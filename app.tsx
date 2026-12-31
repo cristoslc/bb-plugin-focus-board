@@ -257,6 +257,23 @@ import { EmptyState } from "./components/empty-state";
 import { LoadingView } from "./components/loading-view";
 import { SettingsModal, type SettingsTab } from "./components/settings-modal";
 import { OpenPreferenceDialog } from "./components/open-preference-dialog";
+import { RotateWallpaperOfferDialog } from "./components/rotate-wallpaper-offer-dialog";
+import {
+  DEFAULT_WALLPAPER_COLOR_FAMILY,
+  type WallpaperColorFamily,
+} from "./components/wallpaper-presets";
+import {
+  enableWallpaperRotation,
+  resolveWallpaperRotationOnLoad,
+} from "./lib/wallpaper-rotation";
+import {
+  WALLPAPER_ROTATE_OFFER_KEY,
+  parseWallpaperRotateOffer,
+  wallpaperRotateOfferScene,
+  wallpaperRotateOfferStoredValue,
+  type WallpaperRotateOfferAnswer,
+  type WallpaperRotateOfferScene,
+} from "./lib/wallpaper-rotate-offer";
 import {
   DEFAULT_THREAD_OPEN_TARGET,
   threadOpenTargetAnswered,
@@ -283,6 +300,21 @@ import {
 
 const FILTER_KEY = "focus-board:filter";
 const SEARCH_KEY = "focus-board:search";
+
+/** Every localStorage key currently stored (fresh-profile detection reads the
+ *  key list without caring about values; a throw degrades to no keys). */
+function readStoredKeys(): string[] {
+  try {
+    const keys: string[] = [];
+    for (let index = 0; index < window.localStorage.length; index += 1) {
+      const key = window.localStorage.key(index);
+      if (key !== null) keys.push(key);
+    }
+    return keys;
+  } catch {
+    return [];
+  }
+}
 /** This panel's own registered route path, for pane-history pushes. */
 const PANEL_PATH = "board";
 
@@ -1284,10 +1316,18 @@ function BoardPage({ subPath }: { subPath: string }) {
     parseCollapsedGroupsStored(readStoredText(COLLAPSED_GROUPS_KEY, "")),
   );
   // Board wallpaper: a versioned settings document (single global layer
-  // today; per-project / per-group overrides extend the same document).
-  const [wallpaper, setWallpaper] = useState<WallpaperSettings>(() =>
-    parseWallpaperStored(readStoredText(WALLPAPER_KEY, "")),
-  );
+  // today; per-project / per-group overrides extend the same document). The
+  // optional rotation config rolls once per local calendar day when enabled;
+  // legacy/off documents resolve untouched.
+  const [wallpaper, setWallpaper] = useState<WallpaperSettings>(() => {
+    const parsed = parseWallpaperStored(readStoredText(WALLPAPER_KEY, ""));
+    const resolved = resolveWallpaperRotationOnLoad(parsed, {
+      rng: Math.random,
+      now: new Date(),
+    });
+    if (resolved.changed) writeStored(WALLPAPER_KEY, wallpaperStoredValue(resolved.settings));
+    return resolved.settings;
+  });
   const persistWallpaper = useCallback((next: WallpaperSettings) => {
     setWallpaper(next);
     writeStored(WALLPAPER_KEY, wallpaperStoredValue(next));
@@ -1650,6 +1690,34 @@ function BoardPage({ subPath }: { subPath: string }) {
   const [lastSeenUnreleased, setLastSeenUnreleased] = useState<string | null>(
     () => readLastSeenUnreleased(),
   );
+  // The one-time rotating-wallpaper offer: computed once before the effect
+  // below stamps a fresh install's version, so an upgrade's earlier
+  // lastSeenVersion and a fresh profile's empty store are both still visible.
+  const [rotateOfferScene, setRotateOfferScene] = useState<WallpaperRotateOfferScene | null>(
+    () => {
+      const storedOffer = readStoredText(WALLPAPER_ROTATE_OFFER_KEY, "");
+      if (parseWallpaperRotateOffer(storedOffer) !== null) return null;
+      return wallpaperRotateOfferScene({
+        storedOffer,
+        storedKeys: readStoredKeys(),
+        lastSeenVersion: readLastSeenVersion(),
+      });
+    },
+  );
+  const answerRotateWallpaperOffer = (
+    answer: WallpaperRotateOfferAnswer,
+    family: WallpaperColorFamily,
+  ) => {
+    writeStored(WALLPAPER_ROTATE_OFFER_KEY, wallpaperRotateOfferStoredValue(answer));
+    if (answer === "accepted") {
+      const next = enableWallpaperRotation(wallpaper, family, {
+        rng: Math.random,
+        now: new Date(),
+      }).settings;
+      persistWallpaper(next);
+    }
+    setRotateOfferScene(null);
+  };
   useEffect(() => {
     if (lastSeenVersion === null) {
       writeLastSeenVersion(APP_VERSION);
@@ -5335,6 +5403,16 @@ function BoardPage({ subPath }: { subPath: string }) {
         onCreateProjectFromPicker={pickedFolderCreate}
         onSpawned={handleComposerSpawnedThread}
       />
+      {rotateOfferScene !== null && mountSettled && !openPreferenceOpen ? (
+        <RotateWallpaperOfferDialog
+          open
+          scene={rotateOfferScene}
+          onAccept={(family) => answerRotateWallpaperOffer("accepted", family)}
+          onDecline={() =>
+            answerRotateWallpaperOffer("declined", DEFAULT_WALLPAPER_COLOR_FAMILY)
+          }
+        />
+      ) : null}
       <SettingsModal
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
