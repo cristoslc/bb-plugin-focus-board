@@ -30,6 +30,10 @@ describe("shipped Maine-flavored wallpaper presets", () => {
       "Tide",
       "Dawn",
       "Foliage",
+      "Cranberry",
+      "Moss",
+      "Cedar",
+      "Bog",
     ]);
     const ids = new Set(WALLPAPER_PRESETS.map((preset) => preset.id));
     expect(ids.size).toBe(WALLPAPER_PRESETS.length);

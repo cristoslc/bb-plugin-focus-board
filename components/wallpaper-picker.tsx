@@ -7,16 +7,27 @@ import {
   wallpaperBackgroundStyle,
   type WallpaperFit,
   type WallpaperLayer,
+  type WallpaperRotation,
   type WallpaperSettings,
 } from "./preferences";
+import {
+  disableWallpaperRotation,
+  enableWallpaperRotation,
+  rerollWallpaperRotation,
+  setWallpaperRotationFamily,
+} from "@/lib/wallpaper-rotation";
 import { useBoardGeometry, WallpaperViewport } from "./wallpaper-viewport";
 import { usePrefersDarkScheme } from "./ui/hooks/use-media-query";
 import {
+  DEFAULT_WALLPAPER_COLOR_FAMILY,
   PICSUM_SEEDS,
+  WALLPAPER_COLOR_FAMILIES,
   WALLPAPER_PRESETS,
   picsumThumbUrl,
   picsumWallpaperUrl,
+  wallpaperPresetById,
   type OpenverseImage,
+  type WallpaperColorFamily,
 } from "./wallpaper-presets";
 
 /**
@@ -58,6 +69,42 @@ export function WallpaperPicker({
   const active = wallpaper.global;
   const dark = usePrefersDarkScheme();
   const geometry = useBoardGeometry();
+  const rotation = wallpaper.rotation;
+  const rotationEnabled = rotation?.enabled === true;
+  const rotationFamily = rotation?.family ?? DEFAULT_WALLPAPER_COLOR_FAMILY;
+  const rotationPreset =
+    rotation?.presetId === undefined ? null : wallpaperPresetById(rotation.presetId);
+  const activePreset =
+    active === null ? null : (WALLPAPER_PRESETS.find((preset) => preset.url === active.url) ?? null);
+  const currentPickLabel =
+    rotationPreset?.label ??
+    activePreset?.label ??
+    (active === null ? "None" : "Custom image");
+  const rotationEnv = () => ({ rng: Math.random, now: new Date() });
+  // Every edit builds the same document shape: keep the rotation field when
+  // the document already carries one so no wallpaper edit drops it.
+  const documentWith = (global: WallpaperLayer | null) => {
+    const doc: WallpaperSettings = { version: 1, global };
+    if (rotation !== undefined) doc.rotation = rotation;
+    return doc;
+  };
+  const commitRotation = (next: WallpaperSettings) => {
+    onWallpaperChange(next);
+  };
+  const toggleRotation = () => {
+    if (rotationEnabled) {
+      commitRotation(disableWallpaperRotation(wallpaper));
+      return;
+    }
+    commitRotation(enableWallpaperRotation(wallpaper, rotationFamily, rotationEnv()).settings);
+  };
+  const changeRotationFamily = (family: WallpaperColorFamily) => {
+    commitRotation(setWallpaperRotationFamily(wallpaper, family, rotationEnv()).settings);
+  };
+  const rerollRotation = () => {
+    if (!rotationEnabled) return;
+    commitRotation(rerollWallpaperRotation(wallpaper, rotationEnv()).settings);
+  };
   const [query, setQuery] = useState<string>(active?.url ?? "");
   const [dim, setDim] = useState<number>(active?.dim ?? 0.35);
   const [fit, setFit] = useState<WallpaperFit>(active?.fit ?? "contain");
@@ -91,14 +138,14 @@ export function WallpaperPicker({
     const nextCanvas = override.canvas ?? active.canvas;
     if (nextCanvas !== undefined) layer.canvas = nextCanvas;
     Object.assign(layer, cropFields(nextFit, nextZoom, nextFocusX, nextFocusY, active));
-    onWallpaperChange({ version: 1, global: layer });
+    onWallpaperChange(documentWith(layer));
   };
   const commitUrl = (nextUrl: string, nextDim: number) => {
     const url = nextUrl.trim();
     if (url === "") {
       // Clearing the input while a wallpaper is active removes it; with no
       // active wallpaper a cleared scratch pad commits nothing.
-      if (active !== null) onWallpaperChange({ version: 1, global: null });
+      if (active !== null) onWallpaperChange(documentWith(null));
       return;
     }
     if (active !== null) {
@@ -107,16 +154,72 @@ export function WallpaperPicker({
       commitActive({ url, dim: nextDim });
       return;
     }
-    onWallpaperChange({ version: 1, global: { url, dim: nextDim } });
+    onWallpaperChange(documentWith({ url, dim: nextDim }));
   };
   const commitFromGallery = (url: string, darkUrl?: string) => {
     if (!isAllowedWallpaperUrl(url)) return;
     const layer: WallpaperLayer = darkUrl === undefined ? { url, dim } : { url, dim, darkUrl };
     Object.assign(layer, cropFields(fit, zoom, focusX, focusY, active));
-    onWallpaperChange({ version: 1, global: layer });
+    onWallpaperChange(documentWith(layer));
   };
   return (
     <div className="rounded-md border border-border bg-popover p-2">
+      <div
+        data-wallpaper-rotation
+        className="mb-2 space-y-1.5 rounded-sm border border-border bg-background/40 p-2"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-foreground">Rotating wallpaper</span>
+          <button
+            type="button"
+            aria-label="Rotating wallpaper enabled"
+            aria-pressed={rotationEnabled}
+            onClick={toggleRotation}
+            className={`inline-flex h-6 shrink-0 items-center rounded-md border px-2 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              rotationEnabled
+                ? "border-transparent bg-primary text-primary-foreground hover:bg-primary/90"
+                : "bg-background text-muted-foreground hover:bg-accent"
+            }`}
+          >
+            {rotationEnabled ? "On" : "Off"}
+          </button>
+        </div>
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          Picks one bundled wallpaper at random from a color family once a day.
+          Dim, fit, zoom, and focus stay as they are.
+        </p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <label className="flex min-w-0 flex-1 items-center gap-1.5 text-[11px] text-muted-foreground">
+            <span className="shrink-0">Family</span>
+            <select
+              aria-label="Rotating wallpaper color family"
+              value={rotationFamily}
+              onChange={(event) =>
+                changeRotationFamily(event.target.value as WallpaperColorFamily)
+              }
+              className="min-w-0 flex-1 rounded-sm border border-input bg-background px-1.5 py-0.5 text-[11px] text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {WALLPAPER_COLOR_FAMILIES.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            aria-label="Re-roll rotating wallpaper"
+            disabled={!rotationEnabled}
+            onClick={rerollRotation}
+            className="inline-flex h-6 shrink-0 items-center rounded-sm border border-border px-2 text-[11px] text-foreground transition-colors hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Re-roll
+          </button>
+        </div>
+        <p className="text-[11px] text-muted-foreground" data-wallpaper-rotation-current>
+          Current pick: {currentPickLabel}
+        </p>
+      </div>
       <div className="grid grid-cols-4 gap-1">
         {WALLPAPER_PRESETS.map((preset) => (
           <button
@@ -272,7 +375,16 @@ export function WallpaperPicker({
           <button
             type="button"
             onClick={() => {
-              onWallpaperChange({ version: 1, global: null });
+              // Removing the wallpaper also stops rotation so tomorrow's roll
+              // cannot bring one back behind the operator's back; the chosen
+              // family memory survives.
+              const nextRotation: WallpaperRotation | undefined =
+                rotation === undefined ? undefined : { ...rotation, enabled: false };
+              const next: WallpaperSettings =
+                nextRotation === undefined
+                  ? { version: 1, global: null }
+                  : { version: 1, global: null, rotation: nextRotation };
+              onWallpaperChange(next);
             }}
             className="mt-2 flex w-full items-center gap-1.5 rounded-sm px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >

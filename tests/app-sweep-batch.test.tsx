@@ -101,6 +101,8 @@ const doneSetCalls = () => fakeRpcCalls().filter((call) => call.method === "done
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", StubResizeObserver);
   window.localStorage.clear();
+  // The rotating-wallpaper first-launch offer is already answered so this suite tests its own surfaces.
+  window.localStorage.setItem("focus-board:wallpaperRotateOffer", "declined");
   resetFakeRpcCalls();
   // The stubs are module state shared by every test in this file: clear the
   // hang and the rejection first, or a held `done_set` strands the next test.

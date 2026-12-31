@@ -13,6 +13,11 @@ import {
   DEFAULT_ARCHIVE_VALUE,
   type ArchiveUnit,
 } from "../lib/duration";
+import {
+  DEFAULT_WALLPAPER_COLOR_FAMILY,
+  isWallpaperColorFamily,
+  type WallpaperColorFamily,
+} from "./wallpaper-presets";
 
 /**
  * The "Nest child threads" toggle's localStorage persistence (R3). The
@@ -584,12 +589,59 @@ export interface WallpaperLayer {
   canvas?: string;
 }
 
+/**
+ * The rotating wallpaper's stored configuration, optional inside the same
+ * version-1 wallpaper document (absent = off, the shipped default). Rotation
+ * picks one bundled preset at random from the chosen color family once per
+ * local calendar day; `presetId`/`pickedOn` remember the last pick so a
+ * same-day load does not re-roll and the picker can show what was chosen.
+ */
+export interface WallpaperRotation {
+  enabled: boolean;
+  family: WallpaperColorFamily;
+  /** The bundled preset id of the last rotation pick (optional). */
+  presetId?: string;
+  /** The local calendar day (YYYY-MM-DD) of the last pick (optional). */
+  pickedOn?: string;
+}
+
 export interface WallpaperSettings {
   version: 1;
   global: WallpaperLayer | null;
+  /** Optional rotation config; absent means rotation is off (legacy docs). */
+  rotation?: WallpaperRotation;
 }
 
 export const NO_WALLPAPER: WallpaperSettings = { version: 1, global: null };
+
+/**
+ * Parse the optional rotation field with the same per-field tolerance as the
+ * rest of the document: a non-object or a non-boolean `enabled` drops the
+ * whole rotation field (safe default: off), while garbage `family`,
+ * `presetId`, or `pickedOn` degrade to defaults/dropped fields only.
+ */
+export function parseWallpaperRotation(raw: unknown): WallpaperRotation | undefined {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const record = raw as {
+    enabled?: unknown;
+    family?: unknown;
+    presetId?: unknown;
+    pickedOn?: unknown;
+  };
+  if (typeof record.enabled !== "boolean") return undefined;
+  const family = isWallpaperColorFamily(record.family)
+    ? record.family
+    : DEFAULT_WALLPAPER_COLOR_FAMILY;
+  const rotation: WallpaperRotation = { enabled: record.enabled, family };
+  if (typeof record.presetId === "string") {
+    const presetId = record.presetId.trim();
+    if (presetId !== "") rotation.presetId = presetId;
+  }
+  if (typeof record.pickedOn === "string" && /^\d{4}-\d{2}-\d{2}$/.test(record.pickedOn)) {
+    rotation.pickedOn = record.pickedOn;
+  }
+  return rotation;
+}
 
 /** Dim bounds and the default for a layer that arrives without one. */
 const WALLPAPER_DIM_MIN = 0;
@@ -746,11 +798,14 @@ export function parseWallpaperStored(raw: string | null): WallpaperSettings {
   try {
     const parsed: unknown = JSON.parse(raw);
     if (parsed === null || typeof parsed !== "object") return NO_WALLPAPER;
-    const record = parsed as { version?: unknown; global?: unknown };
+    const record = parsed as { version?: unknown; global?: unknown; rotation?: unknown };
     if (record.version !== 1) return NO_WALLPAPER;
-    if (record.global === null) return NO_WALLPAPER;
-    const layer = parseWallpaperLayer(record.global);
-    return layer === null ? NO_WALLPAPER : { version: 1, global: layer };
+    const rotation = parseWallpaperRotation(record.rotation);
+    const layer = record.global === null ? null : parseWallpaperLayer(record.global);
+    if (layer === null && rotation === undefined) return NO_WALLPAPER;
+    const settings: WallpaperSettings = { version: 1, global: layer };
+    if (rotation !== undefined) settings.rotation = rotation;
+    return settings;
   } catch {
     return NO_WALLPAPER;
   }
@@ -763,9 +818,16 @@ export function wallpaperLayerOf(settings: WallpaperSettings): WallpaperLayer | 
 
 /** Sorted and trimmed for a stable stored form, like collapsedFamilies. */
 export function wallpaperStoredValue(settings: WallpaperSettings): string {
-  if (settings.global === null) return JSON.stringify({ version: 1, global: null });
-  const layer = parseWallpaperLayer(settings.global) ?? null;
-  return JSON.stringify({ version: 1, global: layer });
+  const layer = settings.global === null ? null : (parseWallpaperLayer(settings.global) ?? null);
+  const doc: { version: 1; global: WallpaperLayer | null; rotation?: WallpaperRotation } = {
+    version: 1,
+    global: layer,
+  };
+  if (settings.rotation !== undefined) {
+    const rotation = parseWallpaperRotation(settings.rotation);
+    if (rotation !== undefined) doc.rotation = rotation;
+  }
+  return JSON.stringify(doc);
 }
 
 /**

@@ -129,6 +129,8 @@ async function mountBoard(): Promise<void> {
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", StubResizeObserver);
   window.localStorage.clear();
+  // The rotating-wallpaper first-launch offer is already answered so this suite tests its own surfaces.
+  window.localStorage.setItem("focus-board:wallpaperRotateOffer", "declined");
   seedFakeThreads(fixtureThreads());
   seedFakeFamilyState({});
   resetFakeRpcCalls();
@@ -138,6 +140,8 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   window.localStorage.clear();
+  // The rotating-wallpaper first-launch offer is already answered so this suite tests its own surfaces.
+  window.localStorage.setItem("focus-board:wallpaperRotateOffer", "declined");
   seedFakeFamilyState({});
   resetFakeRpcCalls();
 });

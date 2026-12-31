@@ -121,6 +121,8 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", StubResizeObserver);
   stubCompactViewport(false);
   window.localStorage.clear();
+  // The rotating-wallpaper first-launch offer is already answered so this suite tests its own surfaces.
+  window.localStorage.setItem("focus-board:wallpaperRotateOffer", "declined");
   // A dev build whose [Unreleased] group has been read once: the toolbar's
   // gift keeps its gear costume, so the suites below open the settings modal
   // through the gear the operator sees.

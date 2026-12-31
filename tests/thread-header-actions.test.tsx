@@ -140,6 +140,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  window.localStorage.setItem("focus-board:wallpaperRotateOffer", "declined");
   resetThreadHeaderActionsForTests();
   seedFakeThreads([
     {

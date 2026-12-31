@@ -111,6 +111,8 @@ const FIXTURE_CARD_COUNT = 3;
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", StubResizeObserver);
   window.localStorage.clear();
+  // The rotating-wallpaper first-launch offer is already answered so this suite tests its own surfaces.
+  window.localStorage.setItem("focus-board:wallpaperRotateOffer", "declined");
   // This file's subject is the COLD mount (no previous instance in the
   // document). In production a cold mount is a fresh page load, where the
   // remount bridge's slot is empty by construction (lib/board-snapshot); here

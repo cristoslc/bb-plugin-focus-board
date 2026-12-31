@@ -135,6 +135,8 @@ function laneMenuTrigger(columnId: string): HTMLElement {
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", StubResizeObserver);
   window.localStorage.clear();
+  // The rotating-wallpaper first-launch offer is already answered so this suite tests its own surfaces.
+  window.localStorage.setItem("focus-board:wallpaperRotateOffer", "declined");
   resetFakeRpcCalls();
 });
 

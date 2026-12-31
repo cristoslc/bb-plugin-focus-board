@@ -48,6 +48,8 @@ beforeEach(() => {
     dispatchEvent: () => false,
   }) as unknown as MediaQueryList);
   window.localStorage.clear();
+  // The rotating-wallpaper first-launch offer is already answered so this suite tests its own surfaces.
+  window.localStorage.setItem("focus-board:wallpaperRotateOffer", "declined");
   seedFakeLinks({});
   seedFakeThreads(fixtureThreads());
   resetFakeNativeOpens();
