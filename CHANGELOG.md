@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Dependency updates land in this release.**
   - @get-bb/plugin-sdk 0.6.344 to 0.6.348
+  - ws 8.23.1 to 8.23.4
 
 ### Fixed
 
