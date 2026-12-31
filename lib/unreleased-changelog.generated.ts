@@ -15,6 +15,11 @@ export const UNRELEASED_ITEMS: readonly { text: string; children: string[]; grou
     "group": "Dependencies"
   },
   {
+    "text": "**Done-lane cards are easier to read.** A done card keeps its faded, washed-out look at higher contrast, so its title and details no longer sit at the edge of legibility.",
+    "children": [],
+    "group": "The board"
+  },
+  {
     "text": "**Wallpapers fill the whole board at any window ratio instead of letterboxing.** Layers without a saved fit now crop to cover wide, standard, and tall windows, and Letterbox stays an explicit choice.",
     "children": [],
     "group": "The board"

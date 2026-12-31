@@ -101,8 +101,10 @@ describe("the Done column's family projection card", () => {
   });
 
   it("carries the Done treatment (dimmed) like every other card in the column", () => {
+    // Same raised dim as thread cards: opacity-65 (from 50) keeps the faded
+    // read legible.
     renderAssembly([parent, doneChild], doneIds);
-    expect(projectionCard().className).toContain("opacity-50");
+    expect(projectionCard().className).toContain("opacity-65");
   });
 
   it("refuses to join a Done sweep: a projection card is not a done thread", () => {

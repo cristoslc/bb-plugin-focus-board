@@ -1834,7 +1834,7 @@ export function ThreadCardImpl({
         isActive
           ? "ring-2 ring-ring"
           : "ring-1 ring-transparent hover:ring-border",
-        isDone && (dimsByScrim ? "saturate-50" : "opacity-50 saturate-50"),
+        isDone && (dimsByScrim ? "saturate-50" : "opacity-65 saturate-50"),
         dimmed && !dimsByScrim && "opacity-50",
         snoozed && !dimsByScrim && "opacity-50",
         // The amber wash is NOT a card background: a translucent bg here
