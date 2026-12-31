@@ -490,12 +490,12 @@ export function evaluateGateResults(results) {
  * automation is the continuation that picks a blocked or overdue item up
  * without any operator waking up. `UPDATE_SWEEP_AUTOMATION_ID` can override
  * the id for a mirrored deployment; the defaults are the stored bb automation
- * (`auto_5obfbtii6ps`, cron `30 5 * * *`, America/New_York).
+ * (`auto_5obfbtii6ps`, cron `30 3 * * *`, America/New_York).
  */
 export const DEFAULT_SWEEP_AUTOMATION = Object.freeze({
   id: process.env.UPDATE_SWEEP_AUTOMATION_ID ?? "auto_5obfbtii6ps",
   name: "focus-board update sweep",
-  schedule: "cron 30 5 * * * America/New_York",
+  schedule: "cron 30 3 * * * America/New_York",
 });
 
 /**

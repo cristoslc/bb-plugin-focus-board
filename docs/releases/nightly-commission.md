@@ -5,6 +5,10 @@ This is the whole text a nightly release run needs. Everything mechanical is
 `.agents/agents-md-detail/release.md` is the spec it implements); the only
 judgement call is the storyboard manifest, and it is yours to write.
 
+## Schedule
+
+The update sweep runs at 03:30 America/New_York and the nightly release runs at 05:30 America/New_York. A promotion the sweep lands is picked up by that morning's nightly release.
+
 ## 0. Safe-automation rule
 
 Operator ruling, 2026-12-22: no automation run hands a safety decision to the
@@ -22,7 +26,7 @@ release safe.
   operator and never an escalation. A blocked release and every non-blocking
   follow-up name their automation owner and retry trigger: `Automation owner:
   focus-board nightly release (auto_6bxg7_2auq8)`, `Retry: next scheduled run
-  (cron 30 3 * * * America/New_York)`, `operator action: none`. The next
+  (cron 30 5 * * * America/New_York)`, `operator action: none`. The next
   scheduled nightly run picks it up automatically; nothing waits for the
   operator or for a future changelog bullet.
 - **Deterministic safety gates** (all automated, all hard fails): `npm test`,

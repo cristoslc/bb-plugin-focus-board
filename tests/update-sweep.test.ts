@@ -478,12 +478,12 @@ describe("deterministic gate chain", () => {
       exitCode: 1,
       automationOwner: DEFAULT_SWEEP_AUTOMATION.name,
       automationId: DEFAULT_SWEEP_AUTOMATION.id,
-      retry: "next scheduled run (cron 30 5 * * * America/New_York)",
+      retry: "next scheduled run (cron 30 3 * * * America/New_York)",
       requiresOperator: false,
     });
     const line = describeContinuation(continuation);
     expect(line).toContain("Automation owner: focus-board update sweep (auto_5obfbtii6ps)");
-    expect(line).toContain("Retry: next scheduled run (cron 30 5 * * * America/New_York)");
+    expect(line).toContain("Retry: next scheduled run (cron 30 3 * * * America/New_York)");
     expect(line).toContain("operator action: none");
     expect(() =>
       retryContinuation({ name: "@hugeicons/core-free-icons", current: "4.5.0", target: "4.5.1", gate: "gates", exitCode: undefined }),
