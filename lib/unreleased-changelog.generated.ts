@@ -8,6 +8,7 @@ export const UNRELEASED_ITEMS: readonly { text: string; children: string[]; grou
     "text": "**Dependency updates land in this release.**",
     "children": [
       "@get-bb/plugin-sdk 0.6.348 to 0.6.357",
+      "@types/node 22.20.8 to 26.6.12",
       "ws 8.23.1 to 8.23.4"
     ],
     "group": "Dependencies"
