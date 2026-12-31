@@ -192,6 +192,20 @@ function tempStateFile(): string {
   return join(dir, "slo.json");
 }
 
+const DEFAULT_PUBLISH_TIMES = {
+  zod: {
+    "4.2.0": "2026-12-01T00:00:00.000Z",
+    "4.2.1": "2026-12-01T00:00:00.000Z",
+  },
+  hono: {
+    "4.1.0": "2026-12-01T00:00:00.000Z",
+    "5.0.0": "2026-12-01T00:00:00.000Z",
+  },
+  vitest: { "6.0.0": "2026-12-01T00:00:00.000Z" },
+  vite: { "8.4.4": "2026-12-01T00:00:00.000Z" },
+  "@get-bb/plugin-sdk": { "0.6.329": "2026-12-01T00:00:00.000Z" },
+};
+
 function sweepFor(
   root: string,
   {
@@ -199,17 +213,21 @@ function sweepFor(
     outdated = DEFAULT_OUTDATED,
     prs = DEFAULT_PRS,
     view = { "@get-bb/plugin-sdk": "0.6.329" },
+    times = DEFAULT_PUBLISH_TIMES,
     dryRun = true,
     now = new Date(2026, 11, 20),
     stateFile = tempStateFile(),
+    policyFile = join(mkdtempSync(join(tmpdir(), "update-sweep-policy-")), "policy.env"),
   }: {
     audit?: unknown;
     outdated?: unknown;
     prs?: unknown;
     view?: Record<string, string>;
+    times?: Record<string, Record<string, string>>;
     dryRun?: boolean;
     now?: Date;
     stateFile?: string;
+    policyFile?: string;
   } = {},
 ) {
   const calls: ExecCall[] = [];
@@ -225,6 +243,12 @@ function sweepFor(
       return { status: Object.keys(outdated as object).length > 0 ? 1 : 0, stdout: JSON.stringify(outdated), stderr: "" };
     }
     if (command === "npm" && args[0] === "view") {
+      if (args[2] === "time") {
+        if (!Object.prototype.hasOwnProperty.call(times, args[1])) {
+          return { status: 1, stdout: "", stderr: "npm error code E404" };
+        }
+        return { status: 0, stdout: JSON.stringify(times[args[1]]), stderr: "" };
+      }
       return { status: 0, stdout: JSON.stringify(view[args[1]] ?? null), stderr: "" };
     }
     if (command === "gh") {
@@ -237,12 +261,13 @@ function sweepFor(
     dryRun,
     now: () => new Date(now),
     stateFile,
+    policyFile,
     log: (line: string) => transcript.push(line),
     out: (line: string) => outs.push(line),
     warn: (line: string) => transcript.push(line),
     exec,
   });
-  return { p, calls, transcript, outs, stateFile };
+  return { p, calls, transcript, outs, stateFile, policyFile };
 }
 
 function snapshotFiles(root: string): Record<string, string> {

@@ -50,6 +50,90 @@ export class SweepFailure extends Error {
   }
 }
 
+/**
+ * The timing policy mirrors the workstation update job: patch and minor
+ * promotions wait at least 12 hours after publication, and an update
+ * available 24 hours or more is critical and is promoted in that run when
+ * gates allow. Holds stay absolute at any age.
+ */
+export const DEFAULT_TIMING_POLICY = Object.freeze({ minAgeHours: 12, criticalAfterHours: 24 });
+export const TIMING_POLICY_KEYS = Object.freeze({
+  minAge: "UPDATE_SWEEP_MIN_AGE_HOURS",
+  critical: "UPDATE_SWEEP_CRITICAL_AFTER_HOURS",
+});
+
+export function defaultTimingPolicyFile(env = process.env, home = homedir()) {
+  return env.UPDATE_SWEEP_POLICY_FILE ?? join(home, ".config", "focus-board", "update-sweep-policy.env");
+}
+
+/** KEY=VALUE parser matching the workstation policy.env grammar (no shell). */
+export function parsePolicyEnv(text) {
+  const values = {};
+  for (const raw of String(text ?? "").split(/\r?\n/)) {
+    let line = raw.trim();
+    if (line === "" || line.startsWith("#")) continue;
+    if (line.startsWith("export ")) line = line.slice("export ".length);
+    if (!line.includes("=")) continue;
+    const index = line.indexOf("=");
+    const key = line.slice(0, index).trim();
+    const value = line.slice(index + 1).trim().replace(/^['"]+|['"]+$/g, "");
+    if (key !== "") values[key] = value;
+  }
+  return values;
+}
+
+function policyHours(values, key, fallback, path) {
+  if (!Object.prototype.hasOwnProperty.call(values, key)) return { value: fallback, source: "default" };
+  const raw = values[key];
+  const numeric = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw);
+  const number = numeric ? Number(raw) : Number.NaN;
+  if (!Number.isFinite(number) || number <= 0) {
+    throw new SweepFailure(
+      "policy:invalid",
+      `${path}: ${key}=${JSON.stringify(raw)} must be a positive finite number of hours; the timing policy cannot be honoured`,
+    );
+  }
+  return { value: number, source: "file" };
+}
+
+/** Resolve the two timing thresholds from the policy file, defaults in code; invalid config throws. */
+export function resolveTimingPolicy({
+  path = defaultTimingPolicyFile(),
+  exists = existsSync,
+  readFile = (file) => readFileSync(file, "utf8"),
+  warn = null,
+} = {}) {
+  const present = exists(path);
+  const values = present ? parsePolicyEnv(readFile(path)) : {};
+  if (present && typeof warn === "function") {
+    const known = new Set(Object.values(TIMING_POLICY_KEYS));
+    const unknown = Object.keys(values)
+      .filter((key) => key.startsWith("UPDATE_SWEEP_") && !known.has(key))
+      .sort();
+    if (unknown.length > 0) {
+      warn(`${path} sets unrecognised key(s) ${unknown.join(", ")}; only ${[...known].join(", ")} are read`);
+    }
+  }
+  const minAge = policyHours(values, TIMING_POLICY_KEYS.minAge, DEFAULT_TIMING_POLICY.minAgeHours, path);
+  const critical = policyHours(values, TIMING_POLICY_KEYS.critical, DEFAULT_TIMING_POLICY.criticalAfterHours, path);
+  if (critical.value < minAge.value) {
+    throw new SweepFailure(
+      "policy:invalid",
+      `${path}: ${TIMING_POLICY_KEYS.critical}=${critical.value} is below the floor ${TIMING_POLICY_KEYS.minAge}=${minAge.value}; an update cannot become critical before it may apply`,
+    );
+  }
+  return {
+    path,
+    present,
+    valid: true,
+    error: null,
+    minAgeHours: minAge.value,
+    minAgeSource: minAge.source,
+    criticalAfterHours: critical.value,
+    criticalSource: critical.source,
+  };
+}
+
 /** Spawns a command and returns its status and streams; never throws on exit codes. */
 export function defaultExec(command, args, { cwd } = {}) {
   const result = spawnSync(command, args, { cwd, encoding: "utf8" });
@@ -83,6 +167,7 @@ export function createSweep({
   mkdir = (path) => mkdirSync(path, { recursive: true }),
   rename = (from, to) => renameSync(from, to),
   stateFile = defaultSloStateFile(),
+  policyFile = defaultTimingPolicyFile(),
 } = {}) {
   return {
     root,
@@ -99,6 +184,7 @@ export function createSweep({
     mkdir,
     rename,
     stateFile,
+    policyFile,
     state: { survey: null },
   };
 }
@@ -259,7 +345,10 @@ export function extractAudit(parsed) {
         title: via.title ?? "",
         range: via.range ?? "",
       }));
-    vulnerabilities.push({ name, severity: entry.severity ?? "unknown", advisories });
+    const fix = entry.fixAvailable;
+    const fixVersion = fix !== null && typeof fix === "object" && typeof fix.version === "string" ? fix.version : null;
+    const fixName = fix !== null && typeof fix === "object" && typeof fix.name === "string" ? fix.name : name;
+    vulnerabilities.push({ name, severity: entry.severity ?? "unknown", advisories, fixName, fixVersion });
   }
   const counts = parsed?.metadata?.vulnerabilities ?? {};
   const total = Number(counts.total ?? vulnerabilities.length);
@@ -414,6 +503,7 @@ export function planPrs(prs) {
     return {
       number: pr.number,
       title: pr.title,
+      body: pr.body ?? "",
       headRefName: pr.headRefName,
       author: typeof pr.author === "string" ? pr.author : pr.author?.login ?? "",
       mergeable: pr.mergeable ?? null,
@@ -542,6 +632,9 @@ export function retryContinuation({
 
 /** Render one continuation line for the report; every blocked item gets one. */
 export function describeContinuation(continuation) {
+  if (continuation.gate === "publish-age-floor") {
+    return `- ${continuation.package} ${continuation.current} -> ${continuation.target}: held by publish-age floor (age ${continuation.age}, ${continuation.remaining} remaining, eligible at ${continuation.eligibleAt}); Automation owner: ${continuation.automationOwner} (${continuation.automationId}); Retry: ${continuation.retry}; operator action: none`;
+  }
   return `- ${continuation.package} ${continuation.current} -> ${continuation.target}: blocked by ${continuation.gate} (exit ${continuation.exitCode}); Automation owner: ${continuation.automationOwner} (${continuation.automationId}); Retry: ${continuation.retry}; operator action: none`;
 }
 
@@ -628,6 +721,191 @@ export function formatDuration(ms) {
   return `${minutes}m`;
 }
 
+/** Parses `npm view <pkg> time --json` (object or single-object array) into a version→time map; null when unreadable. */
+export function parseRegistryPublishTimes(output) {
+  let parsed = output;
+  if (typeof output === "string") {
+    const raw = output.trim();
+    if (raw === "") return null;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (Array.isArray(parsed)) {
+    parsed = parsed.find((entry) => entry !== null && typeof entry === "object" && !Array.isArray(entry)) ?? null;
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  return parsed;
+}
+
+function validPublishTime(times, version) {
+  if (times === null || typeof times !== "object" || Array.isArray(times)) return null;
+  const raw = times[version];
+  if (typeof raw !== "string" || raw.trim() === "") return null;
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toISOString();
+}
+
+/**
+ * Resolve one candidate's publish age against the timing policy. The real
+ * npm registry publish timestamp is used when available; when it is missing
+ * or unparseable the persisted first-seen clock is the fallback and `source`
+ * records which anchor was used.
+ */
+export function resolvePublishAge({
+  name,
+  version,
+  now = new Date(),
+  policy = DEFAULT_TIMING_POLICY,
+  publishTimes = null,
+  priorClocks = {},
+}) {
+  if (typeof name !== "string" || name.trim() === "") {
+    throw new SweepFailure("publish-age:incomplete", "a publish-age candidate needs a package name");
+  }
+  if (parseSemver(version) === null) {
+    throw new SweepFailure(
+      "publish-age:incomplete",
+      `${name} needs a semantic target version, got ${JSON.stringify(version)}`,
+    );
+  }
+  const minAgeHours = Number(policy?.minAgeHours);
+  const criticalAfterHours = Number(policy?.criticalAfterHours);
+  if (
+    !Number.isFinite(minAgeHours) ||
+    minAgeHours <= 0 ||
+    !Number.isFinite(criticalAfterHours) ||
+    criticalAfterHours < minAgeHours
+  ) {
+    throw new SweepFailure(
+      "policy:invalid",
+      `the timing policy passed to publish-age resolution is invalid: ${JSON.stringify(policy)}`,
+    );
+  }
+  const nowDate = toValidDate(now, "publish-age:invalid-now", "now");
+  const nowIso = nowDate.toISOString();
+  const key = `${name}@${version}`;
+  const prior = priorClocks?.[key];
+  let firstSeen = nowIso;
+  if (prior !== undefined && prior !== null) {
+    if (typeof prior !== "object" || Array.isArray(prior)) {
+      throw new SweepFailure("publish-age:invalid-clock", `${key} first-seen clock is not an object: ${JSON.stringify(prior)}`);
+    }
+    if (prior.firstSeen !== undefined) {
+      firstSeen = toValidDate(prior.firstSeen, "publish-age:invalid-clock", `${key} firstSeen`).toISOString();
+    }
+  }
+  const publishedAt = validPublishTime(publishTimes, version);
+  const source = publishedAt === null ? "first-seen" : "registry";
+  const anchor = new Date(publishedAt ?? firstSeen);
+  const ageMs = Math.max(0, nowDate.getTime() - anchor.getTime());
+  const minAgeMs = minAgeHours * 60 * 60 * 1000;
+  const criticalMs = criticalAfterHours * 60 * 60 * 1000;
+  const eligible = ageMs >= minAgeMs;
+  const critical = ageMs >= criticalMs;
+  const remainingMs = eligible ? 0 : minAgeMs - ageMs;
+  return {
+    key,
+    name,
+    version,
+    source,
+    publishedAt,
+    anchor: anchor.toISOString(),
+    firstSeen,
+    lastSeen: nowIso,
+    ageMs,
+    age: formatDuration(ageMs),
+    minAgeHours,
+    criticalAfterHours,
+    eligible,
+    critical,
+    remainingMs,
+    remaining: eligible ? "0m" : formatDuration(remainingMs),
+    eligibleAt: new Date(anchor.getTime() + minAgeMs).toISOString(),
+    criticalAt: new Date(anchor.getTime() + criticalMs).toISOString(),
+    clock: { firstSeen, lastSeen: nowIso, lastSource: source },
+  };
+}
+
+function publicPublishAge(age) {
+  if (age === null || age === undefined) return null;
+  const { clock, ...rest } = age;
+  return rest;
+}
+
+const DEPENDABOT_VERSION = "v?\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?";
+
+/** Parse candidate package versions from a Dependabot PR title and body. */
+export function parseDependabotCandidates(pr) {
+  const found = new Map();
+  const add = (rawName, rawVersion, rawFrom = null) => {
+    const name = String(rawName ?? "").trim();
+    const version = String(rawVersion ?? "").trim().replace(/^v/, "");
+    if (name === "" || parseSemver(version) === null) return;
+    const key = `${name}@${version}`;
+    if (found.has(key)) return;
+    let from = null;
+    if (rawFrom !== null && rawFrom !== undefined) {
+      const candidateFrom = String(rawFrom).trim().replace(/^v/, "");
+      if (parseSemver(candidateFrom) !== null) from = candidateFrom;
+    }
+    found.set(key, { name, version, from });
+  };
+  const title = typeof pr?.title === "string" ? pr.title : "";
+  const body = typeof pr?.body === "string" ? pr.body : "";
+  const pattern = new RegExp(
+    `\\b(?:Bumps?|Updates?)\\s+\\[?\`?([@a-zA-Z0-9/_.-]+)\`?\\]?(?:\\([^)]*\\))?\\s+(?:from\\s+\`?(${DEPENDABOT_VERSION})\`?\\s+)?to\\s+\`?(${DEPENDABOT_VERSION})\`?`,
+    "gi",
+  );
+  for (const text of [title, body]) {
+    for (const match of text.matchAll(pattern)) add(match[1], match[3], match[2] ?? null);
+  }
+  return [...found.values()];
+}
+
+/** Held-by-publish-age continuation: age, remaining time, eligible time, next retry. */
+export function publishAgeContinuation({
+  name,
+  current,
+  target,
+  age,
+  remaining,
+  eligibleAt,
+  owner = DEFAULT_SWEEP_AUTOMATION,
+}) {
+  const missing = [
+    name ? null : "name",
+    current ? null : "current",
+    target ? null : "target",
+    age ? null : "age",
+    remaining ? null : "remaining",
+    eligibleAt ? null : "eligibleAt",
+    owner?.id ? null : "owner.id",
+  ].filter(Boolean);
+  if (missing.length > 0) {
+    throw new SweepFailure(
+      "continuation:incomplete",
+      `publish-age continuation is missing ${missing.join(", ")}; every held update must name its package, target, age, eligible time and automation owner`,
+    );
+  }
+  return {
+    package: name,
+    current,
+    target,
+    gate: "publish-age-floor",
+    age,
+    remaining,
+    eligibleAt,
+    automationOwner: owner.name,
+    automationId: owner.id,
+    retry: `next scheduled run (${owner.schedule})`,
+    requiresOperator: false,
+  };
+}
+
 /** Collect the active promotion work items a survey currently sees. */
 export function collectSloItems(survey) {
   const items = [];
@@ -645,6 +923,10 @@ export function collectSloItems(survey) {
         current: advisory.range ?? null,
         target: "patched version",
         detail: advisory.title ?? "",
+        publishAge: vulnerability.publishAge ?? null,
+        eligible: vulnerability.eligible ?? true,
+        heldByPublishAge: vulnerability.heldByPublishAge ?? false,
+        critical: vulnerability.critical ?? false,
       });
     }
   }
@@ -656,6 +938,10 @@ export function collectSloItems(survey) {
       current: pr.headRefName ?? null,
       target: pr.action === "rebase-or-recreate" ? "rebase/recreate then gates+merge" : "gates+merge",
       detail: pr.reason ?? "",
+      publishAge: pr.publishAge ?? null,
+      eligible: pr.eligible ?? true,
+      heldByPublishAge: pr.heldByPublishAge ?? false,
+      critical: pr.critical ?? false,
     });
   }
   for (const update of survey?.updates ?? []) {
@@ -668,6 +954,10 @@ export function collectSloItems(survey) {
         current: update.current,
         target: update.rangeSafeTarget,
         detail: `${update.group} dependency within ${update.range ?? "range"}`,
+        publishAge: update.publishAge ?? null,
+        eligible: update.eligible ?? true,
+        heldByPublishAge: update.heldByPublishAge ?? false,
+        critical: update.critical ?? false,
       });
     }
     const breakingTarget = update.breakingTarget ?? (update.kind === "pinned" ? update.latest : null);
@@ -681,6 +971,10 @@ export function collectSloItems(survey) {
         detail: update.kind === "pinned"
           ? `pinned by ${update.pinnedBy ?? "manifest pin"}`
           : `outside ${update.range ?? "declared range"}`,
+        publishAge: update.breakingPublishAge ?? null,
+        eligible: false,
+        heldByPublishAge: false,
+        critical: false,
       });
     }
   }
@@ -807,7 +1101,7 @@ export function clearBaselineBlocker(state, { gate, item }, now = new Date()) {
 }
 
 function emptySloState() {
-  return { version: 1, updatedAt: null, items: {} };
+  return { version: 1, updatedAt: null, items: {}, publishAgeClocks: {} };
 }
 
 function sloStatePath(p) {
@@ -833,6 +1127,14 @@ function readSloState(p) {
     Array.isArray(parsed.items)
   ) {
     throw new SweepFailure("slo:invalid-state", `${target} must be a version 1 object with an items map`);
+  }
+  if (
+    parsed.publishAgeClocks !== undefined &&
+    (parsed.publishAgeClocks === null ||
+      typeof parsed.publishAgeClocks !== "object" ||
+      Array.isArray(parsed.publishAgeClocks))
+  ) {
+    throw new SweepFailure("slo:invalid-state", `${target} publishAgeClocks must be an object when present`);
   }
   return parsed;
 }
@@ -939,6 +1241,12 @@ function readJsonFile(p, step, file) {
 
 export async function collectSurvey(p) {
   const now = p.now();
+  const policy = resolveTimingPolicy({
+    path: p.policyFile,
+    exists: p.exists,
+    readFile: p.readFile,
+    warn: p.warn,
+  });
   const priorSloState = readSloState(p);
   const packageJson = readJsonFile(p, "survey", "package.json");
   const packageLock = readJsonFile(p, "survey", "package-lock.json");
@@ -965,6 +1273,29 @@ export async function collectSurvey(p) {
   }
   const prs = planPrs(prsRaw);
 
+  const priorClocks = priorSloState.publishAgeClocks ?? {};
+  const observedClocks = {};
+  const publishTimesByName = new Map();
+  const fetchPublishTimes = (name) => {
+    if (publishTimesByName.has(name)) return publishTimesByName.get(name);
+    const viewed = p.exec("npm", ["view", name, "time", "--json"], { cwd: p.root });
+    const times = viewed.status === 0 ? parseRegistryPublishTimes(viewed.stdout) : null;
+    publishTimesByName.set(name, times);
+    return times;
+  };
+  const resolveAge = (name, version) => {
+    const age = resolvePublishAge({
+      name,
+      version,
+      now,
+      policy,
+      publishTimes: fetchPublishTimes(name),
+      priorClocks,
+    });
+    observedClocks[age.key] = age.clock;
+    return age;
+  };
+
   const { pins: rawDocPins } = parseTechDebtDocs(techDebtDocs);
   const pinnedByName = new Map(rawDocPins.map((pin) => [pin.name, pin]));
   const latestByName = {};
@@ -986,6 +1317,15 @@ export async function collectSurvey(p) {
 
   const pins = extractPins({ packageJson, packageLock, techDebtDocs, latestByName });
 
+  for (const vulnerability of audit.vulnerabilities) {
+    if (vulnerability.fixVersion === null || parseSemver(vulnerability.fixVersion) === null) continue;
+    const age = resolveAge(vulnerability.fixName ?? vulnerability.name, vulnerability.fixVersion);
+    vulnerability.publishAge = publicPublishAge(age);
+    vulnerability.eligible = age.eligible;
+    vulnerability.heldByPublishAge = !age.eligible;
+    vulnerability.critical = age.critical;
+  }
+
   const updates = Object.entries(outdatedRaw ?? {}).map(([name, info]) => {
     const rangeSpec = packageJson.dependencies?.[name] ?? packageJson.devDependencies?.[name] ?? null;
     const spec = parseSpec(rangeSpec);
@@ -1004,6 +1344,14 @@ export async function collectSurvey(p) {
       pinnedBy: docPin?.doc ?? null,
       exactPin: spec?.operator === "exact",
     });
+    const rangeSafePublishAge =
+      classification.rangeSafe && classification.rangeSafeTarget !== null
+        ? resolveAge(name, classification.rangeSafeTarget)
+        : null;
+    const breakingPublishAge =
+      classification.breakingTarget !== null && classification.breakingTarget !== classification.rangeSafeTarget
+        ? resolveAge(name, classification.breakingTarget)
+        : null;
     return {
       name,
       group: packageJson.dependencies?.[name] !== undefined ? "production" : "development",
@@ -1016,15 +1364,113 @@ export async function collectSurvey(p) {
       rangeSafe: classification.rangeSafe,
       rangeSafeTarget: classification.rangeSafeTarget,
       breakingTarget: classification.breakingTarget,
+      publishAge: publicPublishAge(rangeSafePublishAge),
+      breakingPublishAge: publicPublishAge(breakingPublishAge),
+      eligible: rangeSafePublishAge === null ? false : rangeSafePublishAge.eligible,
+      heldByPublishAge: rangeSafePublishAge !== null && !rangeSafePublishAge.eligible,
+      critical: rangeSafePublishAge === null ? false : rangeSafePublishAge.critical,
     };
   });
 
+  const gatedPrs = [];
+  const dependabotPrs = [];
+  for (const pr of prs) {
+    if (pr.kind !== "dependabot") {
+      gatedPrs.push(pr);
+      continue;
+    }
+    const candidates = parseDependabotCandidates(pr);
+    if (candidates.length === 0) {
+      const unreadable = {
+        ...pr,
+        action: "hold-publish-age",
+        structuralAction: pr.action,
+        reason:
+          "Dependabot PR candidate version could not be read; the publish-age floor cannot be verified, so do not merge until the candidate is checked by hand",
+        candidates: [],
+        publishAge: null,
+        eligible: false,
+        heldByPublishAge: true,
+        critical: false,
+      };
+      gatedPrs.push(unreadable);
+      dependabotPrs.push(unreadable);
+      continue;
+    }
+    const agedCandidates = candidates.map((candidate) => ({
+      ...candidate,
+      ...resolveAge(candidate.name, candidate.version),
+    }));
+    const limiting = agedCandidates.reduce(
+      (oldest, candidate) => (candidate.ageMs < oldest.ageMs ? candidate : oldest),
+      agedCandidates[0],
+    );
+    const eligible = agedCandidates.every((candidate) => candidate.eligible);
+    const critical = eligible && agedCandidates.some((candidate) => candidate.critical);
+    const gatedPr = eligible
+      ? {
+          ...pr,
+          ...(critical
+            ? {
+                reason: `${pr.reason}; publish age ${limiting.age} meets the ${policy.criticalAfterHours}h critical threshold, promote in this run when gates allow`,
+              }
+            : {}),
+          candidates: agedCandidates.map((candidate) => ({
+            name: candidate.name,
+            version: candidate.version,
+            from: candidate.from ?? null,
+            source: candidate.source,
+            publishedAt: candidate.publishedAt,
+            age: candidate.age,
+            ageMs: candidate.ageMs,
+            eligible: candidate.eligible,
+            critical: candidate.critical,
+            remaining: candidate.remaining,
+            eligibleAt: candidate.eligibleAt,
+            anchor: candidate.anchor,
+            firstSeen: candidate.firstSeen,
+          })),
+          publishAge: publicPublishAge(limiting),
+          eligible,
+          heldByPublishAge: false,
+          critical,
+        }
+      : {
+          ...pr,
+          action: "hold-publish-age",
+          structuralAction: pr.action,
+          reason: `candidate ${limiting.name} ${limiting.version} is younger than the ${policy.minAgeHours}h publish-age floor (age ${limiting.age}, ${limiting.remaining} remaining, eligible at ${limiting.eligibleAt}); do not merge until eligible`,
+          candidates: agedCandidates.map((candidate) => ({
+            name: candidate.name,
+            version: candidate.version,
+            from: candidate.from ?? null,
+            source: candidate.source,
+            publishedAt: candidate.publishedAt,
+            age: candidate.age,
+            ageMs: candidate.ageMs,
+            eligible: candidate.eligible,
+            critical: candidate.critical,
+            remaining: candidate.remaining,
+            eligibleAt: candidate.eligibleAt,
+            anchor: candidate.anchor,
+            firstSeen: candidate.firstSeen,
+          })),
+          publishAge: publicPublishAge(limiting),
+          eligible: false,
+          heldByPublishAge: true,
+          critical: false,
+        };
+    gatedPrs.push(gatedPr);
+    dependabotPrs.push(gatedPr);
+  }
+
   const survey = {
     date: formatDate(now),
+    timingPolicy: policy,
     audit,
     updates,
     pins,
-    prs,
+    prs: gatedPrs,
     waves: {
       rangeSafe: updates.filter((update) => update.rangeSafe).map((update) => update.name),
       pinned: updates.filter((update) => update.kind === "pinned").map((update) => update.name),
@@ -1033,10 +1479,9 @@ export async function collectSurvey(p) {
     staleDocClaims: pins.docLatestClaims.filter((claim) => claim.stale),
     pinDrifts: pins.drift,
   };
-  survey.dependabotPrs = prs.filter((pr) => pr.kind === "dependabot");
-  survey.touchedPrs = prs.filter((pr) => pr.kind !== "dependabot");
+  survey.dependabotPrs = dependabotPrs;
+  survey.touchedPrs = gatedPrs.filter((pr) => pr.kind !== "dependabot");
   survey.automation = { ...DEFAULT_SWEEP_AUTOMATION };
-  survey.continuations = [];
   const priorBlockers = Object.values(priorSloState.items ?? {}).filter(
     (entry) => entry !== null && typeof entry === "object" && entry.class === "baseline-gate-blocker",
   );
@@ -1054,24 +1499,66 @@ export async function collectSurvey(p) {
         ...entry,
         active: entries.length,
         overdue: entries.filter((item) => item.overdue).length,
+        critical: entries.filter((item) => item.critical === true).length,
       };
     }),
     items: slo.entries,
     overdue: slo.overdue,
   };
   survey.overdue = slo.overdue;
+  survey.critical = slo.entries.filter((entry) => entry.critical === true);
+  survey.publishAge = {
+    clocks: observedClocks,
+    held: slo.entries.filter((entry) => entry.heldByPublishAge === true),
+    critical: survey.critical,
+  };
+  survey.continuations = [];
+  for (const item of survey.publishAge.held) {
+    if (item.publishAge === null || item.publishAge === undefined) continue;
+    let name = item.publishAge.name;
+    let current = item.current;
+    let target = item.publishAge.version;
+    if (item.class === "dependabot-pr") {
+      const number = Number(String(item.id).split(":").pop());
+      const pr = survey.dependabotPrs.find((candidatePr) => candidatePr.number === number);
+      const candidate = pr?.candidates?.find(
+        (entry) => entry.name === item.publishAge.name && entry.version === item.publishAge.version,
+      );
+      if (candidate !== undefined) {
+        name = candidate.name;
+        current = candidate.from ?? pr?.headRefName ?? "current";
+        target = candidate.version;
+      } else if (pr !== undefined) {
+        current = pr.headRefName ?? "current";
+      }
+    }
+    if (typeof current !== "string" || current === "") current = "current";
+    survey.continuations.push(
+      publishAgeContinuation({
+        name,
+        current,
+        target,
+        age: item.publishAge.age,
+        remaining: item.publishAge.remaining,
+        eligibleAt: item.publishAge.eligibleAt,
+      }),
+    );
+  }
   survey.hasWork =
     survey.audit.total > 0 ||
     updates.length > 0 ||
     survey.dependabotPrs.length > 0 ||
     survey.staleDocClaims.length > 0 ||
     survey.pinDrifts.length > 0 ||
-    survey.overdue.length > 0;
+    survey.overdue.length > 0 ||
+    survey.critical.length > 0;
   if (!p.dryRun) {
     writeSloState(p, {
+      ...priorSloState,
       version: 1,
       updatedAt: now.toISOString(),
       items: slo.stateItems,
+      publishAgeClocks: { ...priorClocks, ...observedClocks },
     });
   }
   p.state.survey = survey;
@@ -1332,8 +1819,46 @@ export function applyPromotionChangelog({
   };
 }
 
+function validatePromotedPublishAge(p, promotions) {
+  const policy = resolveTimingPolicy({
+    path: p.policyFile,
+    exists: p.exists,
+    readFile: p.readFile,
+    warn: p.warn,
+  });
+  if (promotions.length === 0) return [];
+  const state = readSloState(p);
+  const priorClocks = state.publishAgeClocks ?? {};
+  const timesByName = new Map();
+  const now = p.now();
+  const ages = [];
+  for (const entry of promotions) {
+    if (!timesByName.has(entry.name)) {
+      const viewed = p.exec("npm", ["view", entry.name, "time", "--json"], { cwd: p.root });
+      timesByName.set(entry.name, viewed.status === 0 ? parseRegistryPublishTimes(viewed.stdout) : null);
+    }
+    const age = resolvePublishAge({
+      name: entry.name,
+      version: entry.target,
+      now,
+      policy,
+      publishTimes: timesByName.get(entry.name),
+      priorClocks,
+    });
+    if (!age.eligible) {
+      throw new SweepFailure(
+        "promotion:publish-age-floor",
+        `cannot record ${entry.name} ${entry.current} -> ${entry.target}: published age ${age.age} (source ${age.source}), ${age.remaining} remaining, eligible at ${age.eligibleAt}; a held version earns no changelog bullet`,
+      );
+    }
+    ages.push(age);
+  }
+  return ages;
+}
+
 /** Adds or folds the landed-promotion bullet in the checkout, plus its generated module. */
 export async function recordPromotion(p, { promoted = [], blocked = [], json = false } = {}) {
+  validatePromotedPublishAge(p, normalizePromotions(promoted));
   const changelogPath = join(p.root, "CHANGELOG.md");
   const before = readRepoFile(p, "record-promotion", "CHANGELOG.md");
   const outcome = applyPromotionChangelog({ markdown: before, promoted, blocked });
@@ -1405,19 +1930,35 @@ export function renderReport(survey) {
   lines.push(
     `- pins: ${survey.pins.dependencies.length} dependency specs, ${survey.pins.engines.length} engine floors, ${survey.pins.allowScripts.length} native-build approvals, ${survey.pins.documentedPins.length} documented pins; ${survey.pinDrifts.length} drift(s), ${survey.staleDocClaims.length} stale doc claim(s)`,
   );
+  if (survey.timingPolicy !== undefined) {
+    const timing = survey.timingPolicy;
+    lines.push(
+      "",
+      "## Timing policy",
+      `- publish-age floor: ${timing.minAgeHours}h after publication (source ${timing.minAgeSource}; policy file ${timing.path}, ${timing.present ? "present" : "absent"})`,
+      `- critical threshold: ${timing.criticalAfterHours}h (source ${timing.criticalSource}); an eligible update available this long is critical and is promoted in this run when gates allow`,
+      "- holds stay absolute at any age: pinned, breaking-migration, blocked, and gate-blocked updates are never bypassed by the publish-age floor or the critical tier",
+      `- security advisories follow the same ${timing.minAgeHours}h floor; a patch younger than the floor is held and still fits the 24h security SLO because the floor is shorter than the SLO window`,
+    );
+  }
 
   if (survey.slo !== undefined) {
     lines.push("", "## Update-promotion SLOs");
     for (const entry of survey.slo.table) {
       lines.push(
-        `- ${entry.class} — ${entry.label}: SLO ${entry.sloHours}h; ${entry.active} active, ${entry.overdue} overdue; ${entry.action}`,
+        `- ${entry.class} — ${entry.label}: SLO ${entry.sloHours}h; ${entry.active} active, ${entry.overdue} overdue, ${entry.critical ?? 0} critical (publish age threshold); ${entry.action}`,
       );
     }
     lines.push("", "## SLO status");
     if (survey.slo.items.length === 0) lines.push("- no active promotion items");
     for (const item of survey.slo.items) {
+      const tags = [];
+      if (item.heldByPublishAge) {
+        tags.push(`HELD by publish-age floor (${item.publishAge?.remaining ?? "0m"} remaining)`);
+      }
+      if (item.critical) tags.push("CRITICAL at publish age threshold");
       lines.push(
-        `- ${item.overdue ? `OVERDUE by ${item.overdueBy}` : "within SLO"} — [${item.class}] ${item.label} (${item.id}); first seen ${item.firstSeen}, age ${item.age}, SLO ${item.sloHours}h`,
+        `- ${item.overdue ? `OVERDUE by ${item.overdueBy}` : "within SLO"} — [${item.class}] ${item.label} (${item.id}); first seen ${item.firstSeen}, age ${item.age}, SLO ${item.sloHours}h${tags.length > 0 ? `; ${tags.join("; ")}` : ""}`,
       );
     }
     if (survey.slo.overdue.length > 0) {
@@ -1425,6 +1966,28 @@ export function renderReport(survey) {
       for (const item of survey.slo.overdue) {
         lines.push(
           `- [${item.class}] ${item.label} (${item.id}): overdue by ${item.overdueBy} (first seen ${item.firstSeen}, age ${item.age}, SLO ${item.sloHours}h); ${item.sloAction}; Automation owner: ${automation.name} (${automation.id}); Retry: next scheduled run (${automation.schedule}); operator action: none`,
+        );
+      }
+    }
+    const heldByAge = survey.slo.items.filter((item) => item.heldByPublishAge === true);
+    if (heldByAge.length > 0) {
+      lines.push("", "## Held by publish-age floor — do not promote yet");
+      for (const item of heldByAge) {
+        const age = item.publishAge;
+        lines.push(
+          `- [${item.class}] ${item.label} (${item.id}): published age ${age.age} (source ${age.source}), ${age.remaining} remaining, eligible at ${age.eligibleAt} (publish-age-floor); Automation owner: ${automation.name} (${automation.id}); Retry: next scheduled run (${automation.schedule}); operator action: none`,
+        );
+      }
+    }
+    const criticalItems = survey.slo.items.filter((item) => item.critical === true);
+    if (criticalItems.length > 0) {
+      lines.push("", "## Critical updates — promote in this run when gates allow");
+      lines.push(
+        `Publish age ${survey.timingPolicy?.criticalAfterHours ?? 24}h or more: these eligible updates must be promoted in this run when gates allow; pinned, breaking, blocked, and gate-blocked holds stay absolute.`,
+      );
+      for (const item of criticalItems) {
+        lines.push(
+          `- [${item.class}] ${item.label} (${item.id}): publish age ${item.publishAge?.age ?? item.age} (source ${item.publishAge?.source ?? "unknown"}); promote in this run when gates allow; Automation owner: ${automation.name} (${automation.id}); Retry: next scheduled run (${automation.schedule}); operator action: none`,
         );
       }
     }
@@ -1441,11 +2004,11 @@ export function renderReport(survey) {
 
   if (survey.updates.length > 0) {
     lines.push("", "## Wave 1 — range-safe updates");
-    const rangeSafe = survey.updates.filter((update) => update.rangeSafe);
-    if (rangeSafe.length === 0) lines.push("- none");
+    const rangeSafe = survey.updates.filter((update) => update.rangeSafe && update.heldByPublishAge !== true);
+    if (rangeSafe.length === 0) lines.push("- none eligible");
     for (const update of rangeSafe) {
       lines.push(
-        `- ${update.name} (${update.group}) ${update.current} → ${update.rangeSafeTarget} within \`${update.range ?? "unranged"}\`${update.breakingTarget ? ` (breaking ${update.breakingTarget} stays a follow-up)` : ""}`,
+        `- ${update.name} (${update.group}) ${update.current} → ${update.rangeSafeTarget} within \`${update.range ?? "unranged"}\`${update.breakingTarget ? ` (breaking ${update.breakingTarget} stays a follow-up)` : ""}${update.critical ? " (critical: publish age meets the critical threshold; promote in this run when gates allow)" : ""}`,
       );
     }
     const pinned = survey.updates.filter((update) => update.kind === "pinned");
@@ -1583,6 +2146,8 @@ Options
   --report <path>  write the report file (never written under --dry-run)
   --root <path>    operate on another checkout (defaults to this repo)
   --state <path>   durable SLO state file (default ~/.local/state/focus-board/update-sweep-slo.json)
+  --policy-file <path>  timing policy KEY=VALUE file (default ~/.config/focus-board/update-sweep-policy.env;
+                         override with UPDATE_SWEEP_POLICY_FILE; defaults 12h floor and 24h critical)
   --gate <name>    baseline gate name for record-blocker / clear-blocker
   --item <id>      update item id blocked by the baseline gate
   --label <text>   optional human label for a recorded baseline blocker
@@ -1599,6 +2164,7 @@ export function parseArgs(argv) {
     report: null,
     root: null,
     state: null,
+    policyFile: null,
     gate: null,
     item: null,
     label: null,
@@ -1610,6 +2176,8 @@ export function parseArgs(argv) {
     "--report": "report",
     "--root": "root",
     "--state": "state",
+    "--policy-file": "policyFile",
+    "--policy-env": "policyFile",
     "--gate": "gate",
     "--item": "item",
     "--label": "label",
@@ -1657,6 +2225,7 @@ export async function main(argv) {
     root: options.root === null ? REPO_ROOT : resolve(options.root),
     dryRun: options.dryRun,
     ...(options.state === null ? {} : { stateFile: options.state }),
+    ...(options.policyFile === null ? {} : { policyFile: resolve(options.policyFile) }),
     // --json keeps stdout a single parseable document; progress and preflight
     // lines go to stderr instead.
     log: options.json ? (line = "") => { if (line !== "") console.error(line); } : undefined,
