@@ -472,8 +472,14 @@ describe("rotation controls in the settings modal Appearance tab", () => {
     window.localStorage.setItem(LAST_SEEN_UNRELEASED_KEY, CURRENT_UNRELEASED_FINGERPRINT);
     mountBoard();
     await boardPainted();
+    // The toolbar button is double-duty: an unread board pulses the gift
+    // ("What's new"), a read one shows the plain gear ("Focus Board
+    // settings"). On a released tree this upgrade profile (last seen 1.8.14)
+    // correctly sees the gift; click either costume and land on Appearance.
     fireEvent.click(
-      document.querySelector('button[aria-label="Focus Board settings"]') as HTMLElement,
+      document.querySelector(
+        'button[aria-label="Focus Board settings"], button[aria-label="What\'s new"]',
+      ) as HTMLElement,
     );
     await waitFor(() => expect(screen.getByRole("tab", { name: "Appearance" })).toBeTruthy());
     fireEvent.click(screen.getByRole("tab", { name: "Appearance" }));
