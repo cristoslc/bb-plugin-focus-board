@@ -55,8 +55,11 @@ afterEach(cleanup);
 
 describe("card fading without a wallpaper (today's behavior, pinned)", () => {
   it("a done card dims with whole-card opacity", () => {
+    // opacity-65 (raised from 50) keeps the settled-dim fade visibly present
+    // while done titles and details clear the legibility bar the style gate
+    // judges — see the baseline repair in CHANGELOG's [Unreleased] Fixed.
     renderCard({ isDone: true });
-    expect(tokens()).toContain("opacity-50");
+    expect(tokens()).toContain("opacity-65");
     expect(tokens()).toContain("saturate-50");
     expect(scrim()).toBeNull();
   });

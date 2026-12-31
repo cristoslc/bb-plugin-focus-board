@@ -23,6 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 #### The board
 
+- **Done-lane cards are easier to read.** A done card keeps its faded, washed-out look at higher contrast, so its title and details no longer sit at the edge of legibility.
 - **Wallpapers fill the whole board at any window ratio instead of letterboxing.** Layers without a saved fit now crop to cover wide, standard, and tall windows, and Letterbox stays an explicit choice.
 
 #### Settings

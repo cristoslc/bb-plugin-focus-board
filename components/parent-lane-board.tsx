@@ -231,7 +231,7 @@ function LaneHeader({
       className={cn(
         "flex w-full flex-col items-start gap-0.5 rounded-md px-2 py-1 text-left",
         "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        isDone && "opacity-50 saturate-50",
+        isDone && "opacity-65 saturate-50",
       )}
     >
       <span className="flex w-full items-center gap-1.5">

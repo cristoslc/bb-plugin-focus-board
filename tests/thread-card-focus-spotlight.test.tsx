@@ -105,7 +105,7 @@ describe("the pane-held card's focus marker (data-focus-solid)", () => {
   });
 
   it("a pane-held done card keeps the marker but its own dim stays in charge", () => {
-    // The done card's opacity-50 is its own life, not the spotlight's —
+    // The done card's opacity-65 is its own life, not the spotlight's —
     // painting the solid surface under a faded card would just mute the fade.
     renderCard({ activeThreadId: "thr_focus", isActive: true, isDone: true });
     expect(cardRoot().hasAttribute("data-focus-solid")).toBe(true);
