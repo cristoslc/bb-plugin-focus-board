@@ -7,7 +7,7 @@ judgement call is the storyboard manifest, and it is yours to write.
 
 ## Schedule
 
-The update sweep runs at 03:30 America/New_York and the nightly release runs at 05:30 America/New_York. A promotion the sweep lands is picked up by that morning's nightly release.
+The update sweep runs at 03:30 America/New_York and the nightly release runs at 05:30 America/New_York. A promotion the sweep lands is picked up by that morning's nightly release; the sweep only lands versions past its 12-hour publish-age floor (or its persisted first-seen fallback), so a freshly published version waits for a later sweep and is never released the same morning. The nightly release itself is not gated on publish age.
 
 ## 0. Safe-automation rule
 
