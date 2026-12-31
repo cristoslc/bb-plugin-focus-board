@@ -1,18 +1,20 @@
 // @vitest-environment jsdom
 // The Appearance tab's rotating-wallpaper controls: toggle, color-family
-// select, current-pick readout, and re-roll button, with deterministic clock
-// and RNG injection and the existing crop/dim edits preserving rotation.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// select, current-pick attribution link, and re-roll button, with
+// deterministic RNG injection and the existing crop/dim edits preserving
+// rotation. Rotation picks bundled royalty-free photos, never gradients.
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { WallpaperPicker } from "../components/wallpaper-picker";
+import { APP_VERSION } from "../lib/whats-new";
 import {
-  wallpaperPresetById,
-  wallpaperPresetsInFamily,
+  WALLPAPER_PRESETS,
   type WallpaperColorFamily,
 } from "../components/wallpaper-presets";
+import { wallpaperPhotosInFamily } from "../components/wallpaper-photos";
 import type { WallpaperLayer, WallpaperSettings } from "../components/preferences";
 
-const TODAY = "2026-12-30";
+const VERSION = APP_VERSION;
 const CUSTOM_LAYER: WallpaperLayer = {
   url: "https://example.com/custom.png",
   dim: 0.6,
@@ -30,20 +32,14 @@ function renderPicker(wallpaper: WallpaperSettings) {
   return { onWallpaperChange, view };
 }
 
-function presetOf(family: WallpaperColorFamily, index: number) {
-  const preset = wallpaperPresetsInFamily(family)[index];
-  if (preset === undefined) throw new Error(`missing preset ${family}[${index}]`);
-  return preset;
+function photoOf(family: WallpaperColorFamily, index: number) {
+  const photo = wallpaperPhotosInFamily(family)[index];
+  if (photo === undefined) throw new Error(`missing ${family} photo[${index}]`);
+  return photo;
 }
-
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date(2026, 11, 30, 10, 0, 0));
-});
 
 afterEach(() => {
   cleanup();
-  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -66,28 +62,29 @@ describe("rotating wallpaper controls in the picker", () => {
     const reroll = screen.getByRole("button", { name: "Re-roll rotating wallpaper" });
     expect((reroll as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("Current pick: Custom image")).toBeTruthy();
-    expect(document.body.textContent).toContain("once a day");
+    expect(document.body.textContent).toContain("royalty-free photo");
+    expect(document.body.textContent).toContain("when Focus Board updates");
+    expect(document.body.textContent).not.toContain("once a day");
+    expect(document.body.textContent).not.toContain("bundled wallpaper");
   });
 
-  it("shows the active bundled preset as the current pick before rotation is enabled", () => {
-    const pine = presetOf("green", 0);
-    renderPicker({
-      version: 1,
-      global: { url: pine.url, darkUrl: pine.darkUrl, dim: 0.25 },
-    });
+  it("shows the active manual gradient preset as the current pick before rotation is enabled", () => {
+    const preset = WALLPAPER_PRESETS.find((candidate) => candidate.label === "Pine");
+    if (preset === undefined) throw new Error("missing Pine gradient preset");
+    renderPicker({ version: 1, global: { url: preset.url, darkUrl: preset.darkUrl, dim: 0.25 } });
     expect(screen.getByText("Current pick: Pine")).toBeTruthy();
+    expect(photoOf("blue", 0).url).not.toContain("image/svg+xml");
   });
 
-  it("toggling on enables rotation, applies a deterministic first pick, and preserves dim/fit/zoom/focus", () => {
+  it("toggling on enables rotation, applies a deterministic first photo pick, and preserves dim/fit/zoom/focus", () => {
     vi.spyOn(Math, "random").mockReturnValue(0);
     const { onWallpaperChange } = renderPicker({ version: 1, global: CUSTOM_LAYER });
     fireEvent.click(screen.getByRole("button", { name: "Rotating wallpaper enabled" }));
-    const expected = presetOf("blue", 0);
+    const expected = photoOf("blue", 0);
     expect(onWallpaperChange).toHaveBeenCalledWith({
       version: 1,
       global: {
         url: expected.url,
-        darkUrl: expected.darkUrl,
         dim: 0.6,
         fit: "cover",
         zoom: 2,
@@ -97,48 +94,61 @@ describe("rotating wallpaper controls in the picker", () => {
       rotation: {
         enabled: true,
         family: "blue",
-        presetId: expected.id,
-        pickedOn: TODAY,
+        photoId: expected.id,
+        pickedVersion: VERSION,
       },
     });
   });
 
-  it("toggling on with no active wallpaper uses the picked preset's own dim and dark variant", () => {
+  it("toggling on with no active wallpaper uses the picked photo's own dim and no dark variant", () => {
     vi.spyOn(Math, "random").mockReturnValue(0);
     const { onWallpaperChange } = renderPicker({ version: 1, global: null });
     fireEvent.click(screen.getByRole("button", { name: "Rotating wallpaper enabled" }));
-    const expected = presetOf("blue", 0);
+    const expected = photoOf("blue", 0);
     expect(onWallpaperChange).toHaveBeenCalledWith({
       version: 1,
-      global: { url: expected.url, darkUrl: expected.darkUrl, dim: expected.dim },
+      global: { url: expected.url, dim: expected.dim },
       rotation: {
         enabled: true,
         family: "blue",
-        presetId: expected.id,
-        pickedOn: TODAY,
+        photoId: expected.id,
+        pickedVersion: VERSION,
       },
     });
   });
 
-  it("an enabled picker shows its current pick, enables re-roll, and re-rolls deterministically", () => {
-    const blueberry = presetOf("blue", 0);
-    const tide = presetOf("blue", 1);
-    vi.spyOn(Math, "random").mockReturnValue(0.99);
+  it("an enabled picker shows its current pick with attribution and source link, enables re-roll, and re-rolls to a different photo", () => {
+    const first = photoOf("blue", 0);
+    const last = photoOf("blue", 2);
+    vi.spyOn(Math, "random").mockReturnValue(0.999);
     const settings: WallpaperSettings = {
       version: 1,
-      global: { url: blueberry.url, darkUrl: blueberry.darkUrl, dim: 0.6, fit: "cover", zoom: 2 },
-      rotation: { enabled: true, family: "blue", presetId: blueberry.id, pickedOn: TODAY },
+      global: { url: first.url, dim: 0.6, fit: "cover", zoom: 2 },
+      rotation: { enabled: true, family: "blue", photoId: first.id, pickedVersion: VERSION },
     };
     const { onWallpaperChange } = renderPicker(settings);
     expect(screen.getByRole("button", { name: "Rotating wallpaper enabled" }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByText("Current pick: Blueberry")).toBeTruthy();
+    const current = document.querySelector("[data-wallpaper-rotation-current]");
+    expect(current?.textContent).toContain(`Current pick: ${first.title} by ${first.creator} (${first.license})`);
+    const source = screen.getByRole("link", { name: "Rotating wallpaper photo source" });
+    expect(source.getAttribute("href")).toBe(first.sourceUrl);
+    expect(source.getAttribute("target")).toBe("_blank");
+    expect(source.getAttribute("rel")).toBe("noopener noreferrer");
     const reroll = screen.getByRole("button", { name: "Re-roll rotating wallpaper" });
     expect((reroll as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(reroll);
-    expect(onWallpaperChange).toHaveBeenCalledWith({
-      version: 1,
-      global: { url: tide.url, darkUrl: tide.darkUrl, dim: 0.6, fit: "cover", zoom: 2 },
-      rotation: { enabled: true, family: "blue", presetId: tide.id, pickedOn: TODAY },
+    const next = onWallpaperChange.mock.calls[0]?.[0] as WallpaperSettings;
+    expect(next.rotation).toEqual({
+      enabled: true,
+      family: "blue",
+      photoId: last.id,
+      pickedVersion: VERSION,
+    });
+    expect(next.global).toEqual({
+      url: last.url,
+      dim: 0.6,
+      fit: "cover",
+      zoom: 2,
     });
   });
 
@@ -147,25 +157,34 @@ describe("rotating wallpaper controls in the picker", () => {
     const settings: WallpaperSettings = {
       version: 1,
       global: CUSTOM_LAYER,
-      rotation: { enabled: true, family: "blue", presetId: "blueberry", pickedOn: TODAY },
+      rotation: {
+        enabled: true,
+        family: "blue",
+        photoId: photoOf("blue", 0).id,
+        pickedVersion: VERSION,
+      },
     };
     const { onWallpaperChange } = renderPicker(settings);
     fireEvent.change(screen.getByRole("combobox", { name: "Rotating wallpaper color family" }), {
       target: { value: "red" },
     });
-    const lobster = presetOf("red", 0);
+    const first = photoOf("red", 0);
     expect(onWallpaperChange).toHaveBeenCalledWith({
       version: 1,
       global: {
-        url: lobster.url,
-        darkUrl: lobster.darkUrl,
+        url: first.url,
         dim: 0.6,
         fit: "cover",
         zoom: 2,
         focusX: 25,
         focusY: 75,
       },
-      rotation: { enabled: true, family: "red", presetId: lobster.id, pickedOn: TODAY },
+      rotation: {
+        enabled: true,
+        family: "red",
+        photoId: first.id,
+        pickedVersion: VERSION,
+      },
     });
   });
 
@@ -186,19 +205,19 @@ describe("rotating wallpaper controls in the picker", () => {
     });
   });
 
-  it("toggling off keeps the active wallpaper and the family/pick memory, only flipping enabled", () => {
-    const tide = presetOf("blue", 1);
+  it("toggling off keeps the active photo and the family/pick memory, only flipping enabled", () => {
+    const photo = photoOf("blue", 2);
     const settings: WallpaperSettings = {
       version: 1,
-      global: { url: tide.url, darkUrl: tide.darkUrl, dim: 0.4, fit: "contain" },
-      rotation: { enabled: true, family: "blue", presetId: tide.id, pickedOn: TODAY },
+      global: { url: photo.url, dim: 0.4, fit: "contain" },
+      rotation: { enabled: true, family: "blue", photoId: photo.id, pickedVersion: VERSION },
     };
     const { onWallpaperChange } = renderPicker(settings);
     fireEvent.click(screen.getByRole("button", { name: "Rotating wallpaper enabled" }));
     expect(onWallpaperChange).toHaveBeenCalledWith({
       version: 1,
       global: settings.global,
-      rotation: { enabled: false, family: "blue", presetId: tide.id, pickedOn: TODAY },
+      rotation: { enabled: false, family: "blue", photoId: photo.id, pickedVersion: VERSION },
     });
   });
 
@@ -206,8 +225,8 @@ describe("rotating wallpaper controls in the picker", () => {
     const rotation = {
       enabled: true,
       family: "red" as const,
-      presetId: "lobster",
-      pickedOn: TODAY,
+      photoId: photoOf("red", 0).id,
+      pickedVersion: VERSION,
     };
     const withRotation: WallpaperSettings = {
       version: 1,
@@ -235,11 +254,11 @@ describe("rotating wallpaper controls in the picker", () => {
   });
 
   it("exposes keyboard-focusable native controls with accessible names", () => {
-    const tide = presetOf("blue", 1);
+    const photo = photoOf("blue", 2);
     renderPicker({
       version: 1,
-      global: { url: tide.url, darkUrl: tide.darkUrl, dim: 0.25 },
-      rotation: { enabled: true, family: "blue", presetId: tide.id, pickedOn: TODAY },
+      global: { url: photo.url, dim: photo.dim },
+      rotation: { enabled: true, family: "blue", photoId: photo.id, pickedVersion: VERSION },
     });
     for (const control of [
       screen.getByRole("button", { name: "Rotating wallpaper enabled" }),
@@ -252,8 +271,7 @@ describe("rotating wallpaper controls in the picker", () => {
       (control as HTMLElement).focus();
       expect(document.activeElement).toBe(control);
     }
-    // The current pick label resolves through the preset table.
-    expect(screen.getByText("Current pick: Tide")).toBeTruthy();
-    expect(wallpaperPresetById(tide.id)?.label).toBe("Tide");
+    const current = document.querySelector("[data-wallpaper-rotation-current]");
+    expect(current?.textContent).toContain(`Current pick: ${photo.title}`);
   });
 });

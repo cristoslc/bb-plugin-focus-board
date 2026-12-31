@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { fetchOpenversePage } from "@/lib/openverse";
+import { APP_VERSION } from "@/lib/whats-new";
 import {
   DEFAULT_WALLPAPER_FIT,
   isAllowedWallpaperUrl,
@@ -12,6 +13,7 @@ import {
   type WallpaperSettings,
 } from "./preferences";
 import {
+  activeRotationPhoto,
   disableWallpaperRotation,
   enableWallpaperRotation,
   rerollWallpaperRotation,
@@ -26,7 +28,6 @@ import {
   WALLPAPER_PRESETS,
   picsumThumbUrl,
   picsumWallpaperUrl,
-  wallpaperPresetById,
   type OpenverseImage,
   type WallpaperColorFamily,
 } from "./wallpaper-presets";
@@ -73,15 +74,13 @@ export function WallpaperPicker({
   const rotation = wallpaper.rotation;
   const rotationEnabled = rotation?.enabled === true;
   const rotationFamily = rotation?.family ?? DEFAULT_WALLPAPER_COLOR_FAMILY;
-  const rotationPreset =
-    rotation?.presetId === undefined ? null : wallpaperPresetById(rotation.presetId);
+  const rotationPhoto = activeRotationPhoto(wallpaper);
   const activePreset =
     active === null ? null : (WALLPAPER_PRESETS.find((preset) => preset.url === active.url) ?? null);
   const currentPickLabel =
-    rotationPreset?.label ??
     activePreset?.label ??
     (active === null ? "None" : "Custom image");
-  const rotationEnv = () => ({ rng: Math.random, now: new Date() });
+  const rotationEnv = () => ({ rng: Math.random, version: APP_VERSION });
   // Every edit builds the same document shape: keep the rotation field when
   // the document already carries one so no wallpaper edit drops it.
   const documentWith = (global: WallpaperLayer | null) => {
@@ -189,8 +188,8 @@ export function WallpaperPicker({
           </button>
         </div>
         <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Picks one bundled wallpaper at random from a color family once a day.
-          Dim, fit, zoom, and focus stay as they are.
+          Picks a royalty-free photo with credit at random from a color family
+          when Focus Board updates. Dim, fit, zoom, and focus stay as they are.
         </p>
         <div className="flex flex-wrap items-center gap-1.5">
           <label className="flex min-w-0 flex-1 items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -221,7 +220,24 @@ export function WallpaperPicker({
           </button>
         </div>
         <p className="text-[11px] text-muted-foreground" data-wallpaper-rotation-current>
-          Current pick: {currentPickLabel}
+          {rotationPhoto !== null ? (
+            <>
+              Current pick: {rotationPhoto.title} by {rotationPhoto.creator} (
+              {rotationPhoto.license}){" "}
+              <a
+                href={rotationPhoto.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Rotating wallpaper photo source"
+                data-wallpaper-rotation-source
+                className="underline underline-offset-2 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Source
+              </a>
+            </>
+          ) : (
+            <>Current pick: {currentPickLabel}</>
+          )}
         </p>
       </div>
       <div className="grid grid-cols-4 gap-1">

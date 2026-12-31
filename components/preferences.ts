@@ -597,16 +597,22 @@ export interface WallpaperLayer {
 /**
  * The rotating wallpaper's stored configuration, optional inside the same
  * version-1 wallpaper document (absent = off, the shipped default). Rotation
- * picks one bundled preset at random from the chosen color family once per
- * local calendar day; `presetId`/`pickedOn` remember the last pick so a
- * same-day load does not re-roll and the picker can show what was chosen.
+ * picks one curated royalty-free photo at random from the chosen color family
+ * when the plugin version changes (plus on enable, family change, or manual
+ * re-roll); `photoId`/`pickedVersion` remember the last pick so a same-version
+ * load does not re-roll and the picker can show its attribution. Legacy
+ * gradient documents carry `presetId`/`pickedOn` and migrate on next load.
  */
 export interface WallpaperRotation {
   enabled: boolean;
   family: WallpaperColorFamily;
-  /** The bundled preset id of the last rotation pick (optional). */
+  /** The curated photo id of the last rotation pick (optional). */
+  photoId?: string;
+  /** The running plugin version stamped with the last pick (optional). */
+  pickedVersion?: string;
+  /** Legacy bundled gradient preset id from pre-photo rotation (parsed/migrated). */
   presetId?: string;
-  /** The local calendar day (YYYY-MM-DD) of the last pick (optional). */
+  /** Legacy local calendar day (YYYY-MM-DD) of an old gradient pick (optional). */
   pickedOn?: string;
 }
 
@@ -623,13 +629,16 @@ export const NO_WALLPAPER: WallpaperSettings = { version: 1, global: null };
  * Parse the optional rotation field with the same per-field tolerance as the
  * rest of the document: a non-object or a non-boolean `enabled` drops the
  * whole rotation field (safe default: off), while garbage `family`,
- * `presetId`, or `pickedOn` degrade to defaults/dropped fields only.
+ * `photoId`, `pickedVersion`, legacy `presetId`, or legacy `pickedOn` degrade
+ * to defaults/dropped fields only.
  */
 export function parseWallpaperRotation(raw: unknown): WallpaperRotation | undefined {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const record = raw as {
     enabled?: unknown;
     family?: unknown;
+    photoId?: unknown;
+    pickedVersion?: unknown;
     presetId?: unknown;
     pickedOn?: unknown;
   };
@@ -638,6 +647,14 @@ export function parseWallpaperRotation(raw: unknown): WallpaperRotation | undefi
     ? record.family
     : DEFAULT_WALLPAPER_COLOR_FAMILY;
   const rotation: WallpaperRotation = { enabled: record.enabled, family };
+  if (typeof record.photoId === "string") {
+    const photoId = record.photoId.trim();
+    if (photoId !== "") rotation.photoId = photoId;
+  }
+  if (typeof record.pickedVersion === "string") {
+    const pickedVersion = record.pickedVersion.trim();
+    if (pickedVersion !== "") rotation.pickedVersion = pickedVersion;
+  }
   if (typeof record.presetId === "string") {
     const presetId = record.presetId.trim();
     if (presetId !== "") rotation.presetId = presetId;

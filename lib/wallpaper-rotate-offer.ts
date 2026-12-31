@@ -9,6 +9,9 @@
  * - Answering persists `focus-board:wallpaperRotateOffer` as `accepted` or
  *   `declined`, so the offer never appears again; declining writes nothing
  *   else, leaving every wallpaper setting untouched.
+ * - Accepting turns on royalty-free photo rotation (picked again when the
+ *   plugin version updates), with attribution credit in settings and on the
+ *   board.
  */
 
 export const WALLPAPER_ROTATE_OFFER_KEY = "focus-board:wallpaperRotateOffer";

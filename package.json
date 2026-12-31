@@ -4,11 +4,11 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
-    "pretest": "node scripts/check-node-modules.mjs",
+    "pretest": "node scripts/check-node-modules.mjs && node scripts/generate-wallpaper-photo-data.mjs",
     "test": "node scripts/generate-unreleased.mjs && node scripts/generate-whats-new.mjs && vitest run",
-    "prebuild": "node scripts/check-node-modules.mjs",
+    "prebuild": "node scripts/check-node-modules.mjs && node scripts/generate-wallpaper-photo-data.mjs",
     "build": "node scripts/generate-unreleased.mjs && node scripts/generate-whats-new.mjs && bb plugin build",
-    "preuat": "node scripts/check-node-modules.mjs",
+    "preuat": "node scripts/check-node-modules.mjs && node scripts/generate-wallpaper-photo-data.mjs",
     "uat": "node scripts/uat/run.mjs",
     "release-shots": "node scripts/uat/release-shots.mjs",
     "prelive-smoke": "node scripts/check-node-modules.mjs",
@@ -18,7 +18,8 @@
     "perf:load": "node scripts/perf/load-bench.mjs",
     "perf:sweep": "node scripts/perf/sweep-latency.mjs",
     "typecheck": "tsc --noEmit",
-    "gates": "node scripts/security-gates.mjs"
+    "gates": "node scripts/security-gates.mjs",
+    "pretypecheck": "node scripts/generate-wallpaper-photo-data.mjs"
   },
   "engines": {
     "bb": ">=0.43",

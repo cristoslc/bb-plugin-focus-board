@@ -1,30 +1,38 @@
 // The rotating-wallpaper feature's pure model: color families over the
-// bundled presets, a deterministic random pick with an injected RNG, a
-// deterministic daily clock, and the setting-preserving document transforms.
+// curated royalty-free photo catalog, a deterministic random pick with an
+// injected RNG, plugin-version pickup (a new photo when Focus Board updates),
+// legacy gradient migration, and the setting-preserving document transforms.
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_WALLPAPER_COLOR_FAMILY,
   WALLPAPER_COLOR_FAMILIES,
-  WALLPAPER_PRESETS,
   isWallpaperColorFamily,
-  wallpaperPresetById,
-  wallpaperPresetsInFamily,
   type WallpaperColorFamily,
 } from "../components/wallpaper-presets";
+import {
+  WALLPAPER_PHOTOS,
+  wallpaperPhotoById,
+  wallpaperPhotosInFamily,
+} from "../components/wallpaper-photos";
 import type { WallpaperLayer, WallpaperSettings } from "../components/preferences";
 import {
+  activeRotationPhoto,
   applyRotationPick,
   disableWallpaperRotation,
   enableWallpaperRotation,
-  localDayKey,
   pickWallpaperFromFamily,
   rerollWallpaperRotation,
   resolveWallpaperRotationOnLoad,
-  rotationPresetLayer,
+  rotationPhotoLayer,
   setWallpaperRotationFamily,
+  type RotationEnv,
 } from "../lib/wallpaper-rotation";
 
-const rngOf = (value: number) => () => value;
+const VERSION = "1.8.15-dev";
+const envOf = (rngValue: number, version = VERSION): RotationEnv => ({
+  rng: () => rngValue,
+  version,
+});
 
 const CUSTOM_LAYER: WallpaperLayer = {
   url: "https://example.com/custom.png",
@@ -37,8 +45,14 @@ const CUSTOM_LAYER: WallpaperLayer = {
   canvas: "#112233",
 };
 
-describe("bundled preset color families", () => {
-  it("documents blue, red, green, brown, grey, and orange families with both presets each", () => {
+function photoOf(family: WallpaperColorFamily, index: number) {
+  const photo = wallpaperPhotosInFamily(family)[index];
+  if (photo === undefined) throw new Error(`missing ${family} photo[${index}]`);
+  return photo;
+}
+
+describe("rotation photo color families", () => {
+  it("documents blue, red, green, brown, grey, and orange families with photos each", () => {
     expect(WALLPAPER_COLOR_FAMILIES.map((family) => family.id)).toEqual([
       "blue",
       "red",
@@ -57,198 +71,230 @@ describe("bundled preset color families", () => {
     ]);
     expect(DEFAULT_WALLPAPER_COLOR_FAMILY).toBe("blue");
     for (const family of WALLPAPER_COLOR_FAMILIES) {
-      const members = wallpaperPresetsInFamily(family.id);
-      expect(members.length).toBeGreaterThanOrEqual(2);
-      for (const preset of members) expect(preset.family).toBe(family.id);
+      const members = wallpaperPhotosInFamily(family.id);
+      expect(members.length).toBeGreaterThanOrEqual(3);
+      for (const photo of members) expect(photo.family).toBe(family.id);
     }
   });
 
-  it("assigns every preset to exactly one family from its actual colors", () => {
-    const expected: Record<string, WallpaperColorFamily> = {
-      acadia: "grey",
-      blueberry: "blue",
-      lobster: "red",
-      pine: "green",
-      fog: "grey",
-      tide: "blue",
-      dawn: "orange",
-      foliage: "orange",
-      cranberry: "red",
-      moss: "green",
-      cedar: "brown",
-      bog: "brown",
-    };
-    expect(WALLPAPER_PRESETS.map((preset) => preset.id)).toEqual(Object.keys(expected));
-    for (const preset of WALLPAPER_PRESETS) {
-      expect(preset.family).toBe(expected[preset.id]);
-      expect(wallpaperPresetsInFamily(preset.family)).toContain(preset);
-    }
-  });
-
-  it("validates family tokens and looks presets up by id", () => {
+  it("validates family tokens and looks photos up by id", () => {
     expect(isWallpaperColorFamily("blue")).toBe(true);
     expect(isWallpaperColorFamily("grey")).toBe(true);
     expect(isWallpaperColorFamily("purple")).toBe(false);
     expect(isWallpaperColorFamily(null)).toBe(false);
     expect(isWallpaperColorFamily(3)).toBe(false);
-    expect(wallpaperPresetById("tide")?.label).toBe("Tide");
-    expect(wallpaperPresetById("nope")).toBeNull();
+    const photo = photoOf("blue", 0);
+    expect(wallpaperPhotoById(photo.id)?.title).toBe(photo.title);
+    expect(wallpaperPhotoById("nope")).toBeNull();
   });
 });
 
 describe("deterministic random pick from a family (injected RNG)", () => {
-  it("picks only presets in the chosen family, indexed by the rng result", () => {
-    const blue = wallpaperPresetsInFamily("blue");
-    expect(blue.map((preset) => preset.id)).toEqual(["blueberry", "tide"]);
-    expect(pickWallpaperFromFamily("blue", rngOf(0)).id).toBe("blueberry");
-    expect(pickWallpaperFromFamily("blue", rngOf(0.499)).id).toBe("blueberry");
-    expect(pickWallpaperFromFamily("blue", rngOf(0.5)).id).toBe("tide");
-    expect(pickWallpaperFromFamily("blue", rngOf(0.999)).id).toBe("tide");
-
-    const red = wallpaperPresetsInFamily("red");
-    expect(red.map((preset) => preset.id)).toEqual(["lobster", "cranberry"]);
-    expect(pickWallpaperFromFamily("red", rngOf(0)).id).toBe("lobster");
-    expect(pickWallpaperFromFamily("red", rngOf(0.5)).id).toBe("cranberry");
+  it("picks only catalog photos in the chosen family, indexed by the rng result", () => {
+    const blue = wallpaperPhotosInFamily("blue");
+    expect(pickWallpaperFromFamily("blue", () => 0).id).toBe(blue[0].id);
+    expect(pickWallpaperFromFamily("blue", () => 0.999).id).toBe(blue[blue.length - 1].id);
 
     for (const family of WALLPAPER_COLOR_FAMILIES) {
       for (const r of [0, 0.1, 0.49, 0.5, 0.9, 0.9999]) {
-        expect(pickWallpaperFromFamily(family.id, rngOf(r)).family).toBe(family.id);
+        const picked = pickWallpaperFromFamily(family.id, () => r);
+        expect(picked.family).toBe(family.id);
+        expect(WALLPAPER_PHOTOS).toContain(picked);
+        expect(picked.url).toMatch(/^data:image\//);
       }
     }
   });
 
+  it("prefers a different photo than the excluded one while the family has another choice", () => {
+    const blue = wallpaperPhotosInFamily("blue");
+    expect(blue.length).toBeGreaterThanOrEqual(3);
+    expect(pickWallpaperFromFamily("blue", () => 0, blue[0].id).id).toBe(blue[1].id);
+    expect(pickWallpaperFromFamily("blue", () => 0.999, blue[0].id).id).toBe(
+      blue[blue.length - 1].id,
+    );
+    expect(pickWallpaperFromFamily("blue", () => 0, "unknown-id").id).toBe(blue[0].id);
+  });
+
   it("clamps an rng result of 1 to the last family member instead of falling off the list", () => {
-    expect(pickWallpaperFromFamily("blue", rngOf(1)).id).toBe("tide");
+    const blue = wallpaperPhotosInFamily("blue");
+    expect(pickWallpaperFromFamily("blue", () => 1).id).toBe(blue[blue.length - 1].id);
   });
 });
 
-describe("daily rotation cadence (injected clock)", () => {
-  it("formats the local calendar day deterministically", () => {
-    expect(localDayKey(new Date(2026, 11, 30, 23, 59, 59))).toBe("2026-12-30");
-    expect(localDayKey(new Date(2026, 0, 5, 0, 0, 0))).toBe("2026-01-05");
-    expect(localDayKey(new Date(2026, 11, 30, 0, 0, 0).getTime())).toBe("2026-12-30");
-  });
-
+describe("plugin-update rotation cadence (injected version)", () => {
   it("leaves settings untouched when rotation is absent or off", () => {
     const legacy: WallpaperSettings = { version: 1, global: CUSTOM_LAYER };
-    const env = { rng: rngOf(0), now: new Date(2026, 11, 30, 12) };
+    const env = envOf(0);
     const noRotation = resolveWallpaperRotationOnLoad(legacy, env);
     expect(noRotation.changed).toBe(false);
-    expect(noRotation.preset).toBeNull();
+    expect(noRotation.photo).toBeNull();
     expect(noRotation.settings).toBe(legacy);
 
     const off: WallpaperSettings = {
       version: 1,
       global: CUSTOM_LAYER,
-      rotation: { enabled: false, family: "blue" },
+      rotation: { enabled: false, family: "blue", presetId: "tide", pickedOn: "2026-12-30" },
     };
     const disabled = resolveWallpaperRotationOnLoad(off, env);
     expect(disabled.changed).toBe(false);
     expect(disabled.settings).toBe(off);
   });
 
-  it("picks once per local day, preserving dim, fit, zoom, and focus from the active layer", () => {
+  it("re-picks a different photo when the plugin version changes, preserving dim/fit/zoom/focus and dropping darkUrl", () => {
+    const previous = photoOf("blue", 0);
     const settings: WallpaperSettings = {
       version: 1,
       global: CUSTOM_LAYER,
-      rotation: { enabled: true, family: "blue", presetId: "tide", pickedOn: "2026-12-29" },
+      rotation: { enabled: true, family: "blue", photoId: previous.id, pickedVersion: "1.8.14" },
     };
-    const resolved = resolveWallpaperRotationOnLoad(settings, {
-      rng: rngOf(0),
-      now: new Date(2026, 11, 30, 8),
-    });
+    const resolved = resolveWallpaperRotationOnLoad(settings, envOf(0, VERSION));
+    const next = photoOf("blue", 1);
     expect(resolved.changed).toBe(true);
-    expect(resolved.preset?.id).toBe("blueberry");
+    expect(resolved.photo?.id).toBe(next.id);
     expect(resolved.settings.rotation).toEqual({
       enabled: true,
       family: "blue",
-      presetId: "blueberry",
-      pickedOn: "2026-12-30",
+      photoId: next.id,
+      pickedVersion: VERSION,
     });
     expect(resolved.settings.global).toEqual({
-      url: resolved.preset?.url,
-      darkUrl: resolved.preset?.darkUrl,
+      url: next.url,
       dim: 0.6,
       fit: "cover",
       zoom: 2,
       focusX: 25,
       focusY: 75,
     });
+    expect(resolved.settings.global?.darkUrl).toBeUndefined();
   });
 
-  it("does not re-pick on a second load on the same local day (rng never called)", () => {
+  it("does not re-pick while the stored pickedVersion matches (rng never called), even on a later calendar day", () => {
+    const current = photoOf("blue", 1);
     const settings: WallpaperSettings = {
       version: 1,
-      global: CUSTOM_LAYER,
-      rotation: { enabled: true, family: "blue", presetId: "tide", pickedOn: "2026-12-30" },
+      global: { url: current.url, dim: 0.6 },
+      rotation: { enabled: true, family: "blue", photoId: current.id, pickedVersion: VERSION },
     };
     const resolved = resolveWallpaperRotationOnLoad(settings, {
       rng: () => {
-        throw new Error("rng should not be called on the same day");
+        throw new Error("rng should not be called on the same version");
       },
-      now: new Date(2026, 11, 30, 23, 59),
+      version: VERSION,
     });
     expect(resolved.changed).toBe(false);
     expect(resolved.settings).toBe(settings);
-    expect(resolved.preset).toBeNull();
+    expect(resolved.photo).toBeNull();
   });
 
-  it("uses the preset's own dim and dark variant when no layer was active", () => {
+  it("re-picks an unknown or retired photo id immediately, even on the same version", () => {
+    const settings: WallpaperSettings = {
+      version: 1,
+      global: CUSTOM_LAYER,
+      rotation: {
+        enabled: true,
+        family: "green",
+        photoId: "retired-photo-id",
+        pickedVersion: VERSION,
+      },
+    };
+    const resolved = resolveWallpaperRotationOnLoad(settings, envOf(0, VERSION));
+    const next = photoOf("green", 0);
+    expect(resolved.changed).toBe(true);
+    expect(resolved.photo?.id).toBe(next.id);
+    expect(resolved.settings.rotation).toEqual({
+      enabled: true,
+      family: "green",
+      photoId: next.id,
+      pickedVersion: VERSION,
+    });
+  });
+
+  it("migrates a legacy gradient rotation pick to a photo from the same family on the same day/version", () => {
+    const gradient = {
+      url: "data:image/svg+xml;utf8,gradient",
+      darkUrl: "data:image/svg+xml;utf8,gradient-dark",
+      dim: 0.55,
+      fit: "contain" as const,
+      zoom: 1.5,
+      focusX: 30,
+      focusY: 60,
+    };
+    const settings: WallpaperSettings = {
+      version: 1,
+      global: gradient,
+      rotation: { enabled: true, family: "red", presetId: "lobster", pickedOn: "2026-12-30" },
+    };
+    const resolved = resolveWallpaperRotationOnLoad(settings, envOf(0.5, VERSION));
+    const next = photoOf("red", 1);
+    expect(resolved.changed).toBe(true);
+    expect(resolved.photo?.id).toBe(next.id);
+    expect(resolved.settings.rotation).toEqual({
+      enabled: true,
+      family: "red",
+      photoId: next.id,
+      pickedVersion: VERSION,
+    });
+    expect(resolved.settings.rotation?.presetId).toBeUndefined();
+    expect(resolved.settings.rotation?.pickedOn).toBeUndefined();
+    expect(resolved.settings.global).toEqual({
+      url: next.url,
+      dim: 0.55,
+      fit: "contain",
+      zoom: 1.5,
+      focusX: 30,
+      focusY: 60,
+    });
+    expect(resolved.settings.global?.darkUrl).toBeUndefined();
+  });
+
+  it("uses the photo's own dim and no dark url when no layer was active", () => {
     const settings: WallpaperSettings = {
       version: 1,
       global: null,
       rotation: { enabled: true, family: "green" },
     };
-    const resolved = resolveWallpaperRotationOnLoad(settings, {
-      rng: rngOf(0),
-      now: new Date(2026, 11, 30, 8),
-    });
-    const preset = wallpaperPresetsInFamily("green")[0];
-    expect(resolved.preset?.id).toBe(preset.id);
+    const resolved = resolveWallpaperRotationOnLoad(settings, envOf(0, VERSION));
+    const photo = photoOf("green", 0);
+    expect(resolved.photo?.id).toBe(photo.id);
     expect(resolved.settings.global).toEqual({
-      url: preset.url,
-      darkUrl: preset.darkUrl,
-      dim: preset.dim,
+      url: photo.url,
+      dim: photo.dim,
     });
   });
 });
 
 describe("rotation document transforms", () => {
-  const env = { rng: rngOf(0), now: new Date(2026, 11, 30, 12) };
+  const env = envOf(0);
 
-  it("rotationPresetLayer swaps the image and keeps only the crop settings that existed", () => {
-    const preset = wallpaperPresetsInFamily("red")[0];
-    expect(rotationPresetLayer(null, preset)).toEqual({
-      url: preset.url,
-      darkUrl: preset.darkUrl,
-      dim: preset.dim,
+  it("rotationPhotoLayer swaps the image and keeps only the crop settings that existed, never darkUrl", () => {
+    const photo = photoOf("red", 0);
+    expect(rotationPhotoLayer(null, photo)).toEqual({
+      url: photo.url,
+      dim: photo.dim,
     });
-    expect(rotationPresetLayer(CUSTOM_LAYER, preset)).toEqual({
-      url: preset.url,
-      darkUrl: preset.darkUrl,
+    expect(rotationPhotoLayer(CUSTOM_LAYER, photo)).toEqual({
+      url: photo.url,
       dim: 0.6,
       fit: "cover",
       zoom: 2,
       focusX: 25,
       focusY: 75,
     });
-    expect(rotationPresetLayer({ url: "https://a/w.png", dim: 0.4 }, preset)).toEqual({
-      url: preset.url,
-      darkUrl: preset.darkUrl,
+    expect(rotationPhotoLayer({ url: "https://a/w.png", dim: 0.4 }, photo)).toEqual({
+      url: photo.url,
       dim: 0.4,
     });
   });
 
-  it("applyRotationPick enables rotation and stamps today's pick", () => {
+  it("applyRotationPick enables rotation and stamps the plugin version", () => {
     const settings: WallpaperSettings = { version: 1, global: CUSTOM_LAYER };
     const applied = applyRotationPick(settings, "brown", env);
-    const preset = wallpaperPresetsInFamily("brown")[0];
-    expect(applied.preset.id).toBe(preset.id);
+    const photo = photoOf("brown", 0);
+    expect(applied.photo.id).toBe(photo.id);
     expect(applied.settings).toEqual({
       version: 1,
       global: {
-        url: preset.url,
-        darkUrl: preset.darkUrl,
+        url: photo.url,
         dim: 0.6,
         fit: "cover",
         zoom: 2,
@@ -258,44 +304,47 @@ describe("rotation document transforms", () => {
       rotation: {
         enabled: true,
         family: "brown",
-        presetId: preset.id,
-        pickedOn: "2026-12-30",
+        photoId: photo.id,
+        pickedVersion: VERSION,
       },
     });
   });
 
-  it("enableWallpaperRotation always makes a first random pick from the chosen family", () => {
+  it("enableWallpaperRotation always makes a first random photo pick from the chosen family", () => {
     const settings: WallpaperSettings = {
       version: 1,
       global: CUSTOM_LAYER,
-      rotation: { enabled: false, family: "grey", presetId: "fog", pickedOn: "2026-12-30" },
+      rotation: {
+        enabled: false,
+        family: "grey",
+        photoId: photoOf("grey", 1).id,
+        pickedVersion: VERSION,
+      },
     };
-    const enabled = enableWallpaperRotation(settings, "green", {
-      rng: rngOf(0.5),
-      now: new Date(2026, 11, 30, 12),
-    });
-    const preset = wallpaperPresetsInFamily("green")[1];
-    expect(enabled.preset.id).toBe(preset.id);
+    const enabled = enableWallpaperRotation(settings, "green", envOf(0.5));
+    const photo = photoOf("green", 1);
+    expect(enabled.photo.id).toBe(photo.id);
     expect(enabled.settings.rotation).toEqual({
       enabled: true,
       family: "green",
-      presetId: preset.id,
-      pickedOn: "2026-12-30",
+      photoId: photo.id,
+      pickedVersion: VERSION,
     });
     expect((enabled.settings.global as WallpaperLayer).dim).toBe(0.6);
     expect((enabled.settings.global as WallpaperLayer).fit).toBe("cover");
   });
 
   it("disableWallpaperRotation keeps the active layer and the chosen family intact", () => {
+    const photo = photoOf("blue", 1);
     const settings: WallpaperSettings = {
       version: 1,
       global: CUSTOM_LAYER,
-      rotation: { enabled: true, family: "blue", presetId: "tide", pickedOn: "2026-12-30" },
+      rotation: { enabled: true, family: "blue", photoId: photo.id, pickedVersion: VERSION },
     };
     expect(disableWallpaperRotation(settings)).toEqual({
       version: 1,
       global: CUSTOM_LAYER,
-      rotation: { enabled: false, family: "blue", presetId: "tide", pickedOn: "2026-12-30" },
+      rotation: { enabled: false, family: "blue", photoId: photo.id, pickedVersion: VERSION },
     });
     const legacy: WallpaperSettings = { version: 1, global: CUSTOM_LAYER };
     expect(disableWallpaperRotation(legacy)).toBe(legacy);
@@ -311,44 +360,125 @@ describe("rotation document transforms", () => {
       rng: () => {
         throw new Error("rng should not be called while rotation is off");
       },
-      now: new Date(2026, 11, 30, 12),
+      version: VERSION,
     });
-    expect(changedOff.preset).toBeNull();
+    expect(changedOff.photo).toBeNull();
     expect(changedOff.settings.global).toBe(CUSTOM_LAYER);
     expect(changedOff.settings.rotation).toEqual({ enabled: false, family: "red" });
 
     const on: WallpaperSettings = {
       version: 1,
       global: CUSTOM_LAYER,
-      rotation: { enabled: true, family: "blue", presetId: "tide", pickedOn: "2026-12-30" },
+      rotation: {
+        enabled: true,
+        family: "blue",
+        photoId: photoOf("blue", 1).id,
+        pickedVersion: VERSION,
+      },
     };
     const changedOn = setWallpaperRotationFamily(on, "red", env);
-    expect(changedOn.preset?.id).toBe("lobster");
+    const photo = photoOf("red", 0);
+    expect(changedOn.photo?.id).toBe(photo.id);
     expect(changedOn.settings.rotation).toEqual({
       enabled: true,
       family: "red",
-      presetId: "lobster",
-      pickedOn: "2026-12-30",
+      photoId: photo.id,
+      pickedVersion: VERSION,
     });
     expect((changedOn.settings.global as WallpaperLayer).dim).toBe(0.6);
   });
 
-  it("rerollWallpaperRotation picks a fresh wallpaper from the current family and refuses while off", () => {
+  it("rerollWallpaperRotation picks a fresh different photo from the current family and refuses while off", () => {
+    const current = photoOf("blue", 0);
     const on: WallpaperSettings = {
       version: 1,
       global: CUSTOM_LAYER,
-      rotation: { enabled: true, family: "blue", presetId: "blueberry", pickedOn: "2026-12-30" },
+      rotation: { enabled: true, family: "blue", photoId: current.id, pickedVersion: VERSION },
     };
-    const rerolled = rerollWallpaperRotation(on, { rng: rngOf(0.9), now: new Date(2026, 11, 30, 15) });
-    expect(rerolled.preset?.id).toBe("tide");
+    const rerolled = rerollWallpaperRotation(on, envOf(0.999));
+    const last = photoOf("blue", wallpaperPhotosInFamily("blue").length - 1);
+    expect(rerolled.photo?.id).toBe(last.id);
+    expect(rerolled.photo?.id).not.toBe(current.id);
     expect(rerolled.settings.rotation).toEqual({
       enabled: true,
       family: "blue",
-      presetId: "tide",
-      pickedOn: "2026-12-30",
+      photoId: last.id,
+      pickedVersion: VERSION,
     });
     expect((rerolled.settings.global as WallpaperLayer).fit).toBe("cover");
     expect((rerolled.settings.global as WallpaperLayer).zoom).toBe(2);
     expect(() => rerollWallpaperRotation({ version: 1, global: null }, env)).toThrow();
+  });
+});
+
+describe("activeRotationPhoto (credit tied to the actually painted image)", () => {
+  const photo = photoOf("orange", 0);
+
+  it("returns the catalog photo only when it is the active wallpaper layer", () => {
+    expect(
+      activeRotationPhoto({
+        version: 1,
+        global: { url: photo.url, dim: 0.35 },
+        rotation: {
+          enabled: true,
+          family: "orange",
+          photoId: photo.id,
+          pickedVersion: VERSION,
+        },
+      }),
+    ).toBe(photo);
+    // Disabling rotation keeps the photo painted, so the credit stays.
+    expect(
+      activeRotationPhoto({
+        version: 1,
+        global: { url: photo.url, dim: 0.35 },
+        rotation: {
+          enabled: false,
+          family: "orange",
+          photoId: photo.id,
+          pickedVersion: VERSION,
+        },
+      }),
+    ).toBe(photo);
+  });
+
+  it("returns null for custom wallpapers, removed wallpapers, or a mismatched rotation id", () => {
+    expect(
+      activeRotationPhoto({
+        version: 1,
+        global: { url: "https://example.com/custom.png", dim: 0.4 },
+        rotation: {
+          enabled: true,
+          family: "orange",
+          photoId: photo.id,
+          pickedVersion: VERSION,
+        },
+      }),
+    ).toBeNull();
+    expect(
+      activeRotationPhoto({
+        version: 1,
+        global: null,
+        rotation: {
+          enabled: true,
+          family: "orange",
+          photoId: photo.id,
+          pickedVersion: VERSION,
+        },
+      }),
+    ).toBeNull();
+    expect(
+      activeRotationPhoto({
+        version: 1,
+        global: { url: photo.url, dim: 0.35 },
+        rotation: {
+          enabled: true,
+          family: "orange",
+          photoId: "unknown",
+          pickedVersion: VERSION,
+        },
+      }),
+    ).toBeNull();
+    expect(activeRotationPhoto({ version: 1, global: { url: photo.url, dim: 0.35 } })).toBeNull();
   });
 });

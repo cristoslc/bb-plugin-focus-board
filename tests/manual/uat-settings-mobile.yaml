@@ -36,18 +36,20 @@ steps:
       - aria_present: "Focus Board settings sections"
 
   - id: appearance-tab-lists-the-wallpaper-controls
-    title: The Appearance tab renders the wallpaper picker's controls
+    title: The Appearance tab renders the wallpaper picker's controls and photo rotation copy
     gestures:
       - click_aria: "Appearance"
     assert:
       - text_visible: "Wallpaper"
+      - text_visible: "Rotating wallpaper"
+      - text_visible: "royalty-free photo"
       - text_visible: "Dim"
       - aria_present: "Wallpaper image url"
       - aria_present: "Wallpaper dim"
       - aria_present: "Wallpaper zoom"
 
   - id: a-preset-tap-lands-from-the-phone-sheet
-    title: Tapping a wallpaper preset writes it and reveals the crop preview
+    title: Tapping a manual gradient wallpaper preset writes it and reveals the crop preview
     gestures:
       - click_aria: "Wallpaper preset: Acadia"
     assert:
