@@ -1,0 +1,25 @@
+version: 1.8.15
+# The 1.8.15 storyboard (2026-12-31). Two wallpaper bullets are demonstrable
+# on the existing fixtures: the offer (`?rotateWallpaperOffer=show`, from the
+# wallpaper-rotation UAT work) and the seeded photo wallpaper
+# (`?wallpaper=photo`, the 1.7.0 crop fixture). The Dependencies bullet takes
+# the named skip the commission prescribes.
+demos:
+  - bullet: "**Rotating wallpaper picks a royalty-free photo at random from a color family when Focus Board updates, with creator and license credit on the board and in settings.**"
+    gif: docs/screenshots/release-demos/v1.8.15-rotate-wallpaper-credit.gif
+    caption: "Accepting the one-time offer turns rotation on from the chosen family: the board takes a royalty-free photo with its creator and license credit, the Appearance tab shows the same attribution, and a re-roll swaps in another pick."
+    steps:
+      - "goto ?demo=1&groupBy=status&lastSeenUnreleased=current&rotateWallpaperOffer=show (the one-time offer over the bare board)"
+      - "accept with the default color family: the first bundled pick lands, the board paints it, and the discreet credit appears"
+      - "open settings > Appearance: the rotating-wallpaper section carries the same credit beside the current pick"
+      - "re-roll: another photo from the family; close settings and the board shows the new pick with its credit"
+  - bullet: "**Wallpapers fill the whole board at any window ratio instead of letterboxing.**"
+    gif: docs/screenshots/release-demos/v1.8.15-wallpaper-fills-any-ratio.gif
+    caption: "A wide and a tall window both fill edge to edge with no saved fit, and choosing Letterbox brings the bars back as an explicit choice."
+    steps:
+      - "goto ?demo=1&groupBy=status&lastSeenUnreleased=current&wallpaper=photo at 1280x860 (no fit fields: cover is the default)"
+      - "resize to 820x1060: the tall window still fills, cropped to cover"
+      - "in settings > Appearance, pick Letterbox from the Fit row: closing settings shows the bars return"
+skips:
+  - bullet: "**Dependency updates land in this release.**"
+    reason: "Dependency refresh; no visible behavior change."
