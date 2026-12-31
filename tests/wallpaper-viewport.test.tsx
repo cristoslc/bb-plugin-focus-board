@@ -9,7 +9,7 @@
 // canvas behind it, and the board's real footprint as a porthole carrying
 // the host chrome spread, the dim scrim, and the lane/card silhouettes.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { WallpaperViewport, averageEdgeColor, cropWindowOf, focusForCropWindowCenter, wallpaperPreviewStyle } from "../components/wallpaper-viewport";
 import type { BoardGeometry } from "../components/wallpaper-viewport";
 import { CompactViewportOverrideProvider } from "../components/ui/hooks/use-compact-viewport";
@@ -70,6 +70,71 @@ describe("cropWindowOf (pure crop math)", () => {
   it("an off-center focal point slides the window along the image", () => {
     const windowRect = cropWindowOf({ boardAspect: 2, imageAspect: 2, fit: "cover", zoom: 2, focusX: 0, focusY: 100 });
     expect(windowRect).toEqual({ x: 0, y: 0.5, w: 0.5, h: 0.5 });
+  });
+});
+
+describe("default wallpaper fit (no stored fit field)", () => {
+  it("treats a legacy layer without fit as cover at wide, standard, and tall ratios", () => {
+    for (const boardAspect of [2.4, 16 / 9, 2 / 3]) {
+      for (const zoom of [1, 2]) {
+        for (const [focusX, focusY] of [[0, 0], [50, 50], [100, 100], [32.81410896692915, 0]]) {
+          const legacy = cropWindowOf({ boardAspect, imageAspect: 16 / 9, zoom, focusX, focusY });
+          const cover = cropWindowOf({ boardAspect, imageAspect: 16 / 9, fit: "cover", zoom, focusX, focusY });
+          expect(legacy).toEqual(cover);
+          // Cover never letterboxes: the crop window stays inside the image.
+          expect(legacy.x).toBeGreaterThanOrEqual(-1e-9);
+          expect(legacy.y).toBeGreaterThanOrEqual(-1e-9);
+          expect(legacy.x + legacy.w).toBeLessThanOrEqual(1 + 1e-9);
+          expect(legacy.y + legacy.h).toBeLessThanOrEqual(1 + 1e-9);
+          expect((legacy.w * (16 / 9)) / legacy.h).toBeCloseTo(boardAspect, 9);
+        }
+      }
+    }
+  });
+
+  it("an explicit contain still letterboxes where the image and board ratios differ", () => {
+    const contained = cropWindowOf({ boardAspect: 2.4, imageAspect: 16 / 9, fit: "contain", zoom: 1, focusX: 32.81410896692915, focusY: 0 });
+    expect(contained.w).toBeCloseTo(2.4 / (16 / 9), 9);
+    expect(contained.h).toBe(1);
+    expect(contained.x).toBeLessThan(0);
+  });
+
+  it("a legacy no-fit layer fills an ultrawide viewport preview instead of letterboxing", () => {
+    render(
+      <WallpaperViewport
+        layer={{ url: "https://a/w.png", dim: 0, zoom: 1, focusX: 32.81410896692915, focusY: 0 }}
+        dark={false}
+        geometry={{ windowAspect: 2.4, panel: { x: 0, y: 0, w: 1, h: 1 }, lanes: [], cards: [] }}
+        imageAspect={16 / 9}
+        onFocusChange={vi.fn()}
+        onZoomChange={vi.fn()}
+      />,
+    );
+    const cropWindow = screen.getByLabelText("Wallpaper crop window") as HTMLElement;
+    expect(cropWindow.style.left).toBe("0%");
+    expect(cropWindow.style.top).toBe("0%");
+    expect(cropWindow.style.width).toBe("100%");
+    expect(parseFloat(cropWindow.style.height)).toBeCloseTo(74.074, 2);
+    const copy = cropWindow.querySelector("[data-wallpaper-window-image]") as HTMLElement;
+    expect(parseFloat(copy.style.height)).toBeCloseTo(135, 2);
+  });
+
+  it("a legacy no-fit layer fills a tall viewport preview by cropping the sides", () => {
+    render(
+      <WallpaperViewport
+        layer={{ url: "https://a/w.png", dim: 0, zoom: 1, focusX: 50, focusY: 0 }}
+        dark={false}
+        geometry={{ windowAspect: 2 / 3, panel: { x: 0, y: 0, w: 1, h: 1 }, lanes: [], cards: [] }}
+        imageAspect={16 / 9}
+        onFocusChange={vi.fn()}
+        onZoomChange={vi.fn()}
+      />,
+    );
+    const cropWindow = screen.getByLabelText("Wallpaper crop window") as HTMLElement;
+    expect(cropWindow.style.top).toBe("0%");
+    expect(cropWindow.style.height).toBe("100%");
+    expect(parseFloat(cropWindow.style.width)).toBeCloseTo(37.5, 2);
+    expect(parseFloat(cropWindow.style.left)).toBeCloseTo(31.25, 2);
   });
 });
 
@@ -349,6 +414,68 @@ describe("wallpaper viewport", () => {
     const [lastX, lastY] = onFocusChange.mock.calls.at(-1) ?? [NaN, NaN];
     expect(Math.round(lastX)).toBe(30);
     expect(Math.round(lastY)).toBe(70);
+  });
+
+  it("ignores a drag on a zero-size image box", () => {
+    const onFocusChange = vi.fn();
+    render(
+      <WallpaperViewport
+        layer={{ url: "https://a/w.png", dim: 0, zoom: 2 }}
+        dark={false}
+        geometry={GEOMETRY}
+        imageAspect={1.5}
+        onFocusChange={onFocusChange}
+        onZoomChange={vi.fn()}
+      />,
+    );
+    const imageBox = stubImageBoxRect(0, 0);
+    fireEvent.pointerDown(imageBox, { pointerId: 1, clientX: 30, clientY: 70 });
+    fireEvent.pointerMove(imageBox, { pointerId: 1, clientX: 50, clientY: 20 });
+    expect(onFocusChange).not.toHaveBeenCalled();
+  });
+
+  it("uses the board aspect while the real image has not loaded, then re-crops once the natural ratio arrives", () => {
+    const pending: Array<{ crossOrigin: string; naturalWidth: number; naturalHeight: number; onload: (() => void) | null }> = [];
+    class FakeImage {
+      crossOrigin = "";
+      naturalWidth = 0;
+      naturalHeight = 0;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor() {
+        pending.push(this);
+      }
+      set src(_value: string) {
+        // Nothing loads synchronously; the test resolves the ratio image below.
+      }
+    }
+    vi.stubGlobal("Image", FakeImage);
+    try {
+      render(
+        <WallpaperViewport
+          layer={{ url: "https://a/w.png", dim: 0, fit: "cover" }}
+          dark={false}
+          geometry={{ windowAspect: 2.4, panel: { x: 0, y: 0, w: 1, h: 1 }, lanes: [], cards: [] }}
+          onFocusChange={vi.fn()}
+          onZoomChange={vi.fn()}
+        />,
+      );
+      const cropWindow = screen.getByLabelText("Wallpaper crop window") as HTMLElement;
+      // Ratio unknown: falls back to the board aspect, so the window is the whole image.
+      expect(cropWindow.style.width).toBe("100%");
+      expect(cropWindow.style.height).toBe("100%");
+      const ratioImage = pending.find((candidate) => candidate.crossOrigin !== "anonymous");
+      expect(ratioImage).toBeDefined();
+      ratioImage!.naturalWidth = 1600;
+      ratioImage!.naturalHeight = 900;
+      act(() => {
+        ratioImage!.onload?.();
+      });
+      expect(cropWindow.style.width).toBe("100%");
+      expect(parseFloat(cropWindow.style.height)).toBeCloseTo(74.074, 2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("sizes the preview to its container on a compact viewport (no rim overflow)", () => {

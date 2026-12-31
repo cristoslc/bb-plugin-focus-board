@@ -554,9 +554,13 @@ export const WALLPAPER_KEY = "focus-board:wallpaper";
 
 /** One wallpaper layer: where the image lives, how strongly the theme
  *  background wash covers it, and how it fits the board's screen ratio
- *  (crop controls; all optional — a layer without them paints the
- *  letterboxed look, so older stored documents render unchanged). */
+ *  (crop controls; all optional — a layer without a fit paints cover, so it
+ *  fills every ratio and older stored documents fill instead of letterboxing). */
 export type WallpaperFit = "contain" | "cover";
+
+/** The fit a layer paints when it stores none: cover fills the board at any
+ *  ratio by cropping the overflow. Letterboxing is an explicit choice. */
+export const DEFAULT_WALLPAPER_FIT: WallpaperFit = "cover";
 
 export interface WallpaperLayer {
   /** http(s) or data URL. Anything else is refused at parse time so a
@@ -569,9 +573,10 @@ export interface WallpaperLayer {
   darkUrl?: string;
   /** Overlay opacity in [0, 0.9]; 0 = untinted image, high dim keeps cards readable. */
   dim: number;
-  /** Paint fit: "contain" fits the whole image with letterbox bars (the
-   *  default), "cover" fills the board and crops the overflow. A garbage
-   *  stored value degrades to the default by dropping the FIELD. */
+  /** Paint fit: "cover" fills the board at every ratio and crops the
+   *  overflow (the default when the field is absent), "contain" fits the
+   *  whole image with letterbox bars. A garbage stored value degrades to the
+   *  default by dropping the FIELD. */
   fit?: WallpaperFit;
   /** Zoom factor in [1, 4]; 1 = unfitted, > 1 scales the painted image
    *  (with overflow clipped) around the focal point. */
@@ -755,12 +760,13 @@ export function resolvedWallpaperUrl(
 
 /**
  * The style object the panel root paints a wallpaper with. A layer without
- * crop controls paints the original letterbox exactly (contain, no-repeat,
- * centered, no transform); stored fit/zoom/focal fields upgrade the paint:
- * "cover" fills the panel and crops, the focal point picks the crop region
- * (and anchors the zoom), zoom > 1 scales around that point — the caller
- * clips the overflow with an overflow-hidden wrapper. URL escaped so quotes
- * and backslashes can never break out of url().
+ * crop controls covers the board (cover, no-repeat, centered, no transform)
+ * so a photo fills whatever ratio the window has instead of letterboxing;
+ * stored fit/zoom/focal fields upgrade the paint: an explicit "contain"
+ * letterboxes, the focal point picks the crop region (and anchors the zoom),
+ * zoom > 1 scales around that point — the caller clips the overflow with an
+ * overflow-hidden wrapper. URL escaped so quotes and backslashes can never
+ * break out of url().
  * Null = no wallpaper (the caller paints no background style at all).
  */
 export function wallpaperBackgroundStyle(
@@ -769,13 +775,13 @@ export function wallpaperBackgroundStyle(
 ): CSSProperties | null {
   if (layer === null) return null;
   const url = resolvedWallpaperUrl(layer, isDark).replace(/["\\]/gu, "\\$&");
-  const fit = layer.fit ?? "contain";
+  const fit = layer.fit ?? DEFAULT_WALLPAPER_FIT;
   const zoom = clampWallpaperZoom(layer.zoom) ?? 1;
   const focusX = clampWallpaperFocus(layer.focusX);
   const focusY = clampWallpaperFocus(layer.focusY);
   const style: CSSProperties = {
     backgroundImage: `url("${url}")`,
-    backgroundSize: fit === "cover" ? "cover" : "contain",
+    backgroundSize: fit === "contain" ? "contain" : "cover",
     backgroundRepeat: "no-repeat",
     backgroundPosition: focusX === undefined && focusY === undefined ? "center" : `${focusX ?? 50}% ${focusY ?? 50}%`,
   };

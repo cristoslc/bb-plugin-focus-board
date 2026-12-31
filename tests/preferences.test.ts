@@ -212,10 +212,10 @@ describe("wallpaper paint style (pure helper)", () => {
     expect(wallpaperBackgroundStyle(null, true)).toBeNull();
   });
 
-  it("paints the light url letterboxed (contain, no-repeat, centered)", () => {
+  it("paints the light url covering the board by default (cover, no-repeat, centered)", () => {
     expect(wallpaperBackgroundStyle({ url: "https://example.com/w.png", dim: 0.3 }, false)).toEqual({
       backgroundImage: 'url("https://example.com/w.png")',
-      backgroundSize: "contain",
+      backgroundSize: "cover",
       backgroundRepeat: "no-repeat",
       backgroundPosition: "center",
     });
@@ -224,7 +224,7 @@ describe("wallpaper paint style (pure helper)", () => {
   it("dark mode resolves darkUrl ?? url", () => {
     expect(wallpaperBackgroundStyle({ url: "https://a/l.png", dim: 0.3, darkUrl: "https://a/d.png" }, true)).toEqual({
       backgroundImage: 'url("https://a/d.png")',
-      backgroundSize: "contain",
+      backgroundSize: "cover",
       backgroundRepeat: "no-repeat",
       backgroundPosition: "center",
     });
@@ -238,16 +238,23 @@ describe("wallpaper paint style (pure helper)", () => {
     expect(style?.backgroundImage).toBe('url("https://a/\\"a\\\\b.png")');
   });
 
-  it("a layer without crop controls paints exactly today's letterboxed style", () => {
+  it("a layer without a stored fit covers every board ratio (legacy default layers included)", () => {
     expect(wallpaperBackgroundStyle({ url: "https://a", dim: 0.3, zoom: undefined }, false)).toEqual({
       backgroundImage: 'url("https://a")',
-      backgroundSize: "contain",
+      backgroundSize: "cover",
       backgroundRepeat: "no-repeat",
       backgroundPosition: "center",
     });
+    // The operator's legacy layer: zoom 1 and a dragged focal point, no fit.
+    const legacy = wallpaperBackgroundStyle(
+      { url: "https://a", dim: 0.35, zoom: 1, focusX: 32.81410896692915, focusY: 0 },
+      false,
+    );
+    expect(legacy?.backgroundSize).toBe("cover");
+    expect(legacy?.backgroundPosition).toBe("32.81410896692915% 0%");
   });
 
-  it("fit cover paints cover; focal point paints the percent position", () => {
+  it("fit cover paints cover; an explicit letterbox stays contain; focal point paints the percent position", () => {
     expect(wallpaperBackgroundStyle({ url: "https://a", dim: 0, fit: "cover" }, false)?.backgroundSize).toBe("cover");
     expect(wallpaperBackgroundStyle({ url: "https://a", dim: 0, fit: "contain" }, false)?.backgroundSize).toBe("contain");
     expect(

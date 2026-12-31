@@ -3,6 +3,7 @@ import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { fetchOpenversePage } from "@/lib/openverse";
 import {
+  DEFAULT_WALLPAPER_FIT,
   isAllowedWallpaperUrl,
   wallpaperBackgroundStyle,
   type WallpaperFit,
@@ -52,7 +53,7 @@ function cropFields(
   active: WallpaperLayer | null,
 ): Partial<WallpaperLayer> {
   const fields: Partial<WallpaperLayer> = {};
-  if (fit !== "contain" || active?.fit !== undefined) fields.fit = fit;
+  if (fit !== DEFAULT_WALLPAPER_FIT || active?.fit !== undefined) fields.fit = fit;
   if (zoom !== 1 || active?.zoom !== undefined) fields.zoom = zoom;
   if (focusX !== 50 || active?.focusX !== undefined) fields.focusX = focusX;
   if (focusY !== 50 || active?.focusY !== undefined) fields.focusY = focusY;
@@ -107,7 +108,7 @@ export function WallpaperPicker({
   };
   const [query, setQuery] = useState<string>(active?.url ?? "");
   const [dim, setDim] = useState<number>(active?.dim ?? 0.35);
-  const [fit, setFit] = useState<WallpaperFit>(active?.fit ?? "contain");
+  const [fit, setFit] = useState<WallpaperFit>(active?.fit ?? DEFAULT_WALLPAPER_FIT);
   const [zoom, setZoom] = useState<number>(active?.zoom ?? 1);
   const [focusX, setFocusX] = useState<number>(active?.focusX ?? 50);
   const [focusY, setFocusY] = useState<number>(active?.focusY ?? 50);
@@ -116,7 +117,7 @@ export function WallpaperPicker({
   useEffect(() => {
     setQuery(active?.url ?? "");
     setDim(active?.dim ?? 0.35);
-    setFit(active?.fit ?? "contain");
+    setFit(active?.fit ?? DEFAULT_WALLPAPER_FIT);
     setZoom(active?.zoom ?? 1);
     setFocusX(active?.focusX ?? 50);
     setFocusY(active?.focusY ?? 50);
@@ -138,6 +139,9 @@ export function WallpaperPicker({
     const nextCanvas = override.canvas ?? active.canvas;
     if (nextCanvas !== undefined) layer.canvas = nextCanvas;
     Object.assign(layer, cropFields(nextFit, nextZoom, nextFocusX, nextFocusY, active));
+    // An explicit fit click always stores the field, even when it names the
+    // default, so a later default change cannot rewrite that choice.
+    if (override.fit !== undefined) layer.fit = override.fit;
     onWallpaperChange(documentWith(layer));
   };
   const commitUrl = (nextUrl: string, nextDim: number) => {
