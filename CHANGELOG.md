@@ -7,6 +7,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+### Changed
+
+### Fixed
+
+## [1.8.15] - 2027-01-01
+
+### Added
+
 - **Rotating wallpaper picks a royalty-free photo at random from a color family when Focus Board updates, with creator and license credit on the board and in settings.** Accept the one-time offer or turn it on in Appearance, and re-roll any time. Existing gradient picks switch to a photo from the same family on the next load, keeping your dim, fit, zoom, and focus.
 
 ### Changed
