@@ -16,6 +16,13 @@
  *   tall one, because an unsaved fit paints cover; Letterbox is now an
  *   explicit choice — picking it in the Appearance tab brings the bars back.
  *
+ * - whats-new-scroll: the settings modal's What's new tab over the full
+ *   published feed (`lastSeenUnreleased=current` keeps the gift quiet, so
+ *   the gear opens straight on Behavior, and the prerelease feed lists the
+ *   whole WHATS_NEW). A very long list scrolls inside the panel: the bottom
+ *   fade signals more content at the top and retires at the end, where the
+ *   last line sits fully in view instead of clipping.
+ *
  *   npm run build
  *   npx vite --config scripts/screenshot/vite.config.ts
  *   node scripts/screenshot/capture-release-demos.mjs v1.8.15
@@ -85,6 +92,28 @@ export const demos = [
       await g.pressKey("Escape", { settle: 1.0 });
       await g.sleep(700);
       await g.shot("letterbox-explicit", { hold: 3.0 });
+    },
+  },
+  {
+    id: "whats-new-scroll",
+    params: "",
+    viewport: { width: 1280, height: 800, deviceScaleFactor: 2 },
+    ready: "[data-thread-card]",
+    steps: async (g) => {
+      // The quiet gear opens the settings modal straight on Behavior; the
+      // What's new tab holds the feed.
+      await g.clickAria("Focus Board settings", { settle: 1.0 });
+      await g.clickButton("What's new", { settle: 1.0 });
+      await g.waitFor("[data-whats-new-feed]", 8_000);
+      await g.sleep(600);
+      // Top of a very long feed: the soft fade at the panel's bottom edge
+      // signals more content below.
+      await g.shot("feed-top-fade", { hold: 2.6 });
+      // Scroll to the end: the fade retires and the last line sits fully in
+      // view instead of clipping.
+      await g.scrollInto("[data-whats-new-feed] > section:last-of-type", { hold: 0.6 });
+      await g.sleep(600);
+      await g.shot("feed-end-no-fade", { hold: 3.0 });
     },
   },
 ];
