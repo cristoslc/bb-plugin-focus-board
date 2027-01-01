@@ -1,9 +1,12 @@
 version: 1.8.15
-# The 1.8.15 storyboard (2026-12-31). Two wallpaper bullets are demonstrable
-# on the existing fixtures: the offer (`?rotateWallpaperOffer=show`, from the
-# wallpaper-rotation UAT work) and the seeded photo wallpaper
-# (`?wallpaper=photo`, the 1.7.0 crop fixture). The Dependencies bullet takes
-# the named skip the commission prescribes.
+# The 1.8.15 storyboard (2026-12-31, completed 2027-01-01). Three wallpaper
+# and settings bullets are demonstrable on the existing fixtures: the offer
+# (`?rotateWallpaperOffer=show`, from the wallpaper-rotation UAT work), the
+# seeded photo wallpaper (`?wallpaper=photo`, the 1.7.0 crop fixture), and
+# the settings What's-new feed (the prerelease feed lists the whole
+# WHATS_NEW, long enough to scroll). The Dependencies bullet takes the named
+# skip the commission prescribes; the done-card contrast fix is a still, not
+# a motion (the 1.5.0 banner-contrast precedent).
 demos:
   - bullet: "**Rotating wallpaper picks a royalty-free photo at random from a color family when Focus Board updates, with creator and license credit on the board and in settings.**"
     gif: docs/screenshots/release-demos/v1.8.15-rotate-wallpaper-credit.gif
@@ -20,6 +23,15 @@ demos:
       - "goto ?demo=1&groupBy=status&lastSeenUnreleased=current&wallpaper=photo at 1280x860 (no fit fields: cover is the default)"
       - "resize to 820x1060: the tall window still fills, cropped to cover"
       - "in settings > Appearance, pick Letterbox from the Fit row: closing settings shows the bars return"
+  - bullet: "**Very long What's-new lists scroll in the settings modal instead of clipping a line at the bottom edge.**"
+    gif: docs/screenshots/release-demos/v1.8.15-whats-new-scroll.gif
+    caption: "A very long What's-new list scrolls inside the settings modal: the soft fade signals more content on the way down and retires at the end, leaving the last line fully in view."
+    steps:
+      - "goto ?demo=1&groupBy=status&lastSeenUnreleased=current (the quiet gear opens the settings modal on Behavior; the What's new tab lists the whole published feed)"
+      - "the feed's top shows the bottom fade signalling more content"
+      - "scroll to the end: the fade retires and the last line sits fully in view"
 skips:
   - bullet: "**Dependency updates land in this release.**"
     reason: "Dependency refresh; no visible behavior change."
+  - bullet: "**Done-lane cards are easier to read.**"
+    reason: "Contrast fix; a still shows it and motion adds nothing."
