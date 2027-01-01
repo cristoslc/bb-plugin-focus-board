@@ -7,7 +7,7 @@ export const UNRELEASED_ITEMS: readonly { text: string; children: string[]; grou
   {
     "text": "**Dependency updates land in this release.**",
     "children": [
-      "@get-bb/plugin-sdk 0.6.348 to 0.6.357",
+      "@get-bb/plugin-sdk 0.6.357 to 0.6.361",
       "@types/node 22.20.8 to 26.6.12",
       "jsdom 29.1.1 to 31.3.0",
       "puppeteer-core 25.19.0 to 26.3.0",
