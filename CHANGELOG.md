@@ -9,6 +9,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+#### Dependencies
+
+- **Dependency updates land in this release.**
+  - @get-bb/plugin-sdk 0.6.361 to 0.6.363
+
 ### Fixed
 
 ## [1.8.15] - 2027-01-01
