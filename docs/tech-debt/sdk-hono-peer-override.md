@@ -1,0 +1,11 @@
+# Tech debt — SDK hono peer override
+
+`package.json` carries an `overrides` entry that rewrites `@get-bb/plugin-sdk`'s `peerOptional hono@"^4.11.9"` to the root's hono spec (`"$hono"`, currently `^5.0.8`). The SDK 0.6.363 peer declaration lags hono 5: with hono 5 in `devDependencies` and no override, any `npm install` after the first re-resolution hard-fails ERESOLVE, and `npm ls hono` reports the tree invalid (`invalid: "^4.11.9" from node_modules/@get-bb/plugin-sdk`). The override aligns the optional peer with the root's deliberate hono 5 choice, so installs resolve and the graph is valid.
+
+Why not fixed upstream: the peer range lives in `@get-bb/plugin-sdk`; no published version (0.6.363 is latest as of 2027-01-02) accepts hono 5 yet. The 2027-01-01 sweep attempt landed hono 5.0.7 and had to revert it the same day (PR #643 then repair PR #644) for exactly this ERESOLVE. The 2027-01-02 sweep re-landed hono 5.0.8 (PR #650) after proving the full chain green, and added this override when the typescript 7 migration attempt reproduced the install-eresolve failure on the hono-5 graph.
+
+Safety context: no file in `src/` or `lib/` imports hono; hono exists in `devDependencies` only so the SDK's bundled types resolve (`@get-bb/plugin-sdk/bundled-types/bb-plugin-sdk.d.ts` does `import("hono")`; without hono installed typecheck fails TS2307). The hono module at runtime is supplied by the bb host, not this lockfile, so the override changes the dev-time type view, never the shipped bundle. `npm run typecheck` against SDK types plus hono 5 types is green, and the full release-safety chain plus gating style review passed with this graph (PR #650).
+
+Close-out steps: when a `@get-bb/plugin-sdk` release widens its `peerOptional hono` range to accept `^5` (check `npm view @get-bb/plugin-sdk peerDependencies --json`), delete the `overrides["@get-bb/plugin-sdk"]` entry, run `npm install`, confirm `npm ls hono` is valid and `npm run typecheck` passes, and delete this note in the same change.
+
+Verify still present: `node -e "console.log(JSON.stringify(require('./package.json').overrides))"` prints the SDK hono entry; `npm ls hono` reports a valid tree with no `invalid` marker; removing the override while hono `^5.0.8` is declared and running `npm install typescript@^7` reproduces the ERESOLVE this note exists to prevent.
