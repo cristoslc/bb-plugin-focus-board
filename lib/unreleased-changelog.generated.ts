@@ -3,7 +3,8 @@ export const UNRELEASED_ITEMS: readonly { text: string; children: string[]; grou
   {
     "text": "**Dependency updates land in this release.**",
     "children": [
-      "@get-bb/plugin-sdk 0.6.361 to 0.6.363"
+      "@get-bb/plugin-sdk 0.6.361 to 0.6.363",
+      "hono 4.13.28 to 5.0.8"
     ],
     "group": "Dependencies"
   }
