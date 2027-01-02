@@ -75,5 +75,10 @@
   },
   "allowScripts": {
     "better-sqlite3@13.2.0": true
+  },
+  "overrides": {
+    "@get-bb/plugin-sdk": {
+      "hono": "$hono"
+    }
   }
 }
