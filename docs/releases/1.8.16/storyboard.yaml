@@ -1,0 +1,5 @@
+version: 1.8.16
+demos: []
+skips:
+  - bullet: "**Dependency updates land in this release.**"
+    reason: "Dependency refresh; no visible behavior change."
