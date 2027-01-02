@@ -68,7 +68,7 @@
     "jsdom": "^31.0.0",
     "puppeteer-core": "^26.0.0",
     "tailwind-merge": "^3.4.0",
-    "typescript": "^5.7.0",
+    "typescript": "^7.1.2",
     "vaul": "^1.1.2",
     "vitest": "^5.0.1",
     "yaml": "^2.9.1"
