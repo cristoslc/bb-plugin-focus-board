@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Dependency updates land in this release.**
   - @get-bb/plugin-sdk 0.6.361 to 0.6.363
   - hono 4.13.28 to 5.0.8
+  - typescript 5.9.3 to 7.1.2
 
 ### Fixed
 
